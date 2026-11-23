@@ -1,0 +1,61 @@
+id: rhce-admin-005
+title: A sudo rule for a group
+domain: admin
+difficulty: 2
+minutes: 10
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  Write and run the playbook `/root/ansible/webadmin.yml` for the group `webservers`:
+
+  1. Create the group `webadmin` and the user `tara`, member of `webadmin`.
+  2. Members of `webadmin` may run **only** `/usr/bin/systemctl restart httpd` as root,
+     without a password. Put the rule in `/etc/sudoers.d/webadmin`, mode `0440`, and check it
+     with `visudo` before it is saved.
+checks:
+  - name: tara is in webadmin on node3
+    run: lab-node node3 id -nG tara | grep -qw webadmin
+  - name: tara may run systemctl restart httpd without a password, and nothing else
+    run: |
+      l=$(lab-node node3 sudo -l -U tara) &&
+      echo "$l" | grep -q 'NOPASSWD: /usr/bin/systemctl restart httpd' &&
+      ! echo "$l" | grep -Eq '\(ALL( : ALL)?\) +(NOPASSWD: +)?ALL$'
+  - name: /etc/sudoers.d/webadmin has mode 0440 and every sudoers file is valid
+    run: '[ "$(lab-node node3 stat -c %a /etc/sudoers.d/webadmin)" = 440 ] && lab-node node3 visudo -c >/dev/null'
+solution: |
+  cd /root/ansible
+  cat > webadmin.yml <<'YAML'
+  - name: Web admins
+    hosts: webservers
+    tasks:
+      - name: Group webadmin
+        ansible.builtin.group:
+          name: webadmin
+      - name: User tara
+        ansible.builtin.user:
+          name: tara
+          groups: webadmin
+          append: true
+      - name: sudo rule
+        ansible.builtin.copy:
+          dest: /etc/sudoers.d/webadmin
+          content: "%webadmin ALL=(root) NOPASSWD: /usr/bin/systemctl restart httpd\n"
+          mode: "0440"
+          validate: /usr/sbin/visudo -cf %s
+  YAML
+  ansible-playbook webadmin.yml
+  ansible webservers -a 'sudo -l -U tara'
+auto_solution: |
+  cd /root/ansible
+  cat > webadmin.yml <<'YAML'
+  - hosts: webservers
+    tasks:
+      - ansible.builtin.group: { name: webadmin }
+      - ansible.builtin.user: { name: tara, groups: webadmin, append: true }
+      - ansible.builtin.copy: { dest: /etc/sudoers.d/webadmin, content: "%webadmin ALL=(root) NOPASSWD: /usr/bin/systemctl restart httpd\n", mode: "0440", validate: /usr/sbin/visudo -cf %s }
+  YAML
+  ansible-playbook webadmin.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/copy_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/group_module.html

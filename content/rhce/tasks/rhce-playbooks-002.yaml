@@ -1,0 +1,70 @@
+id: rhce-playbooks-002
+title: Handle a failing task with block and rescue
+domain: playbooks
+difficulty: 2
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+  lab-node node2 'rm -f /var/log/lab-install.log'
+task: |
+  Write and run the playbook `/root/ansible/safe-install.yml` for the group `test`:
+
+  - In a **block**, install the package `lab-reporting-agent` (it does not exist in the
+    repositories, so this task fails).
+  - If the block fails (**rescue**), write the line `install failed: lab-reporting-agent`
+    into `/var/log/lab-install.log`.
+  - **Always** (success or failure), make sure the directory `/opt/reporting` exists.
+
+  The playbook must finish **without** failed hosts (`ansible-playbook` exits with code 0).
+checks:
+  - name: The playbook safe-install.yml runs with exit code 0
+    run: cd /root/ansible && ansible-playbook safe-install.yml >/dev/null 2>&1
+  - name: /var/log/lab-install.log on node2 has the rescue message
+    run: |
+      lab-node node2 cat /var/log/lab-install.log | grep -qx 'install failed: lab-reporting-agent'
+  - name: /opt/reporting exists on node2
+    run: lab-node node2 test -d /opt/reporting
+  - name: The playbook uses block, rescue and always
+    run: f=/root/ansible/safe-install.yml; grep -q 'block:' $f && grep -q 'rescue:' $f && grep -q 'always:' $f
+solution: |
+  cd /root/ansible
+  cat > safe-install.yml <<'YAML'
+  - name: Install the reporting agent safely
+    hosts: test
+    tasks:
+      - name: Try the install
+        block:
+          - name: Install lab-reporting-agent
+            ansible.builtin.dnf:
+              name: lab-reporting-agent
+              state: present
+        rescue:
+          - name: Write the failure
+            ansible.builtin.lineinfile:
+              path: /var/log/lab-install.log
+              line: "install failed: lab-reporting-agent"
+              create: true
+        always:
+          - name: Directory for reports
+            ansible.builtin.file:
+              path: /opt/reporting
+              state: directory
+  YAML
+  ansible-playbook safe-install.yml; echo "exit code: $?"
+auto_solution: |
+  cd /root/ansible
+  cat > safe-install.yml <<'YAML'
+  - hosts: test
+    tasks:
+      - block:
+          - ansible.builtin.dnf: { name: lab-reporting-agent, state: present }
+        rescue:
+          - ansible.builtin.lineinfile: { path: /var/log/lab-install.log, line: "install failed: lab-reporting-agent", create: true }
+        always:
+          - ansible.builtin.file: { path: /opt/reporting, state: directory }
+  YAML
+  ansible-playbook safe-install.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html

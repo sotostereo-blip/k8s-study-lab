@@ -1,0 +1,477 @@
+domain: admin
+questions:
+  - id: rhce-admin-001
+    difficulty: 1
+    type: single
+    question: "Which task makes sure the service httpd runs now AND starts at every boot?"
+    options:
+      - id: a
+        text: "`ansible.builtin.service: { name: httpd, state: started, enabled: true }`"
+      - id: b
+        text: "`ansible.builtin.service: { name: httpd, state: started }`"
+        why: "This starts httpd now, but it does not enable it, so it can be stopped after a reboot."
+      - id: c
+        text: "`ansible.builtin.service: { name: httpd, enabled: true }`"
+        why: "This enables httpd for the next boot, but does not start it now."
+      - id: d
+        text: "`ansible.builtin.service: { name: httpd, state: restarted, enabled: false }`"
+        why: "restarted restarts it on every run (not idempotent), and enabled: false disables it at boot."
+    answer: [a]
+    explanation: |
+      `state` controls the service now (started, stopped, restarted,
+      reloaded). `enabled` controls the start at boot. Exam tasks often say
+      "the service must run after a reboot", so you need both.
+      `ansible.builtin.systemd` has the same options plus `daemon_reload`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/service_module.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/systemd_module.html
+    glossary: [lx-systemd, ansible-module]
+
+  - id: rhce-admin-002
+    difficulty: 2
+    type: single
+    question: "You must open the service https in firewalld, now and after a reboot. Which task is correct?"
+    options:
+      - id: a
+        text: "`ansible.posix.firewalld: { service: https, state: enabled, permanent: true, immediate: true }`"
+      - id: b
+        text: "`ansible.posix.firewalld: { service: https, state: enabled, permanent: true }`"
+        why: "permanent alone writes the saved config but does not change the running firewall until a reload."
+      - id: c
+        text: "`ansible.posix.firewalld: { service: https, state: enabled }`"
+        why: "Without permanent the rule is only in the runtime config and is lost after a reboot or reload."
+      - id: d
+        text: "`ansible.builtin.firewalld: { service: https, state: started }`"
+        why: "firewalld is in the ansible.posix collection, not ansible.builtin, and the state for a rule is enabled."
+    answer: [a]
+    explanation: |
+      With `permanent: true` the rule is saved. With `immediate: true` it is
+      also applied to the running firewall. The firewalld service itself
+      must be running (and enabled) on the host.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/firewalld_module.html
+    glossary: [lx-firewalld, ansible-fqcn]
+
+  - id: rhce-admin-003
+    difficulty: 2
+    type: single
+    question: |
+      Which task creates a DNF repository file on the managed nodes?
+
+      The repository is at http://repo.lab.example.com/BaseOS and packages
+      must be checked with a GPG key.
+    options:
+      - id: a
+        text: "`ansible.builtin.yum_repository` with name, description, baseurl, gpgcheck: true and gpgkey"
+      - id: b
+        text: "`ansible.builtin.dnf` with name: http://repo.lab.example.com/BaseOS"
+        why: "dnf with a URL installs an RPM file from that URL. It does not create a repository."
+      - id: c
+        text: "`ansible.builtin.rpm_key` with key: http://repo.lab.example.com/BaseOS"
+        why: "rpm_key only imports a GPG key. It does not write a .repo file."
+      - id: d
+        text: "`ansible.builtin.get_url` that downloads the repository to /etc/yum.repos.d/"
+        why: "get_url downloads a file. A repository URL is a directory, not a .repo file."
+    answer: [a]
+    explanation: |
+      yum_repository writes a file in /etc/yum.repos.d/ (named after `file`,
+      or after `name`). It works with DNF on RHEL 9. `gpgcheck: true` with
+      `gpgkey: <url>` makes DNF check the package signatures.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/yum_repository_module.html
+    glossary: [lx-dnf, lx-gpg-key]
+
+  - id: rhce-admin-004
+    difficulty: 1
+    type: single
+    question: "Which module imports a GPG key into the RPM database of a managed node?"
+    options:
+      - id: a
+        text: "`ansible.builtin.rpm_key`"
+      - id: b
+        text: "`ansible.posix.authorized_key`"
+        why: "authorized_key manages SSH public keys of users, not RPM keys."
+      - id: c
+        text: "`ansible.builtin.yum_repository`"
+        why: "yum_repository can point to a key with gpgkey, but it does not import the key itself."
+      - id: d
+        text: "`ansible.builtin.copy`"
+        why: "Copying the key file does not add it to the RPM database."
+    answer: [a]
+    explanation: |
+      `ansible.builtin.rpm_key` with `key:` (a URL or a file path) and
+      `state: present` is like `rpm --import`. It is idempotent: an
+      already imported key reports ok.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/rpm_key_module.html
+    glossary: [lx-gpg-key, lx-dnf]
+
+  - id: rhce-admin-005
+    difficulty: 2
+    type: multiple
+    question: "Which TWO values of `name` are valid in `ansible.builtin.dnf`? (Select 2)"
+    options:
+      - id: a
+        text: "`'@RPM Development Tools'` to install a package group"
+      - id: b
+        text: "`'@nodejs:18'` to install a module stream"
+      - id: c
+        text: "`'httpd state=latest'` to set the state inside the name"
+        why: "State is its own option (state: latest). The name is only the package."
+      - id: d
+        text: "`'/etc/yum.repos.d/'` to install every repository"
+        why: "dnf installs packages. Repositories are created with yum_repository."
+    answer: [a, b]
+    explanation: |
+      The dnf module accepts package names, lists, RPM files or URLs, groups
+      with `@` (for example `@RPM Development Tools`) and module streams
+      with `@module:stream`. `state` is present (default), latest or absent.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/dnf_module.html
+    glossary: [lx-dnf]
+
+  - id: rhce-admin-006
+    difficulty: 3
+    type: single
+    question: |
+      This task runs every time and always reports changed:
+
+      ```yaml
+      - name: Create user ana
+        ansible.builtin.user:
+          name: ana
+          password: "{{ 'Redhat123' | password_hash('sha512') }}"
+      ```
+
+      Why?
+    options:
+      - id: a
+        text: "password_hash uses a new random salt each time, so the hash is different on every run"
+      - id: b
+        text: "The user module cannot set passwords; it needs the command module"
+        why: "The user module sets passwords with the password option. It needs a hash, which is what this task gives."
+      - id: c
+        text: "sha512 is not supported on RHEL 9"
+        why: "SHA-512 crypt is the default password hash on RHEL 9."
+      - id: d
+        text: "The user module always reports changed for existing users"
+        why: "For an existing user with the same settings the module reports ok. Here only the hash changes."
+    answer: [a]
+    explanation: |
+      Without a fixed salt, password_hash creates a new salt and a new hash
+      each run, so the user module updates the password. Fixes: give a
+      fixed salt (`password_hash('sha512', 'mysalt')`) or set
+      `update_password: on_create` so the password is set only when the
+      user is created.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/password_hash_filter.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/user_module.html
+    glossary: [ansible-password-hash, ansible-idempotent, lx-shadow]
+
+  - id: rhce-admin-007
+    difficulty: 2
+    type: single
+    question: "The user dev must be in the supplementary group wheel and keep the groups it already has. Which options do you use in `ansible.builtin.user`?"
+    options:
+      - id: a
+        text: "`groups: wheel` and `append: true`"
+      - id: b
+        text: "`groups: wheel` only"
+        why: "Without append: true the user's supplementary groups are replaced by the list, so other groups are removed."
+      - id: c
+        text: "`group: wheel` and `append: true`"
+        why: "group sets the primary group. Supplementary groups are set with groups."
+      - id: d
+        text: "`ansible.builtin.group: { name: wheel, state: present }`"
+        why: "This only makes sure the group wheel exists. It does not add the user dev to it."
+    answer: [a]
+    explanation: |
+      `group` is the primary group. `groups` is a list of supplementary
+      groups. With `append: false` (the default) the user ends with exactly
+      these supplementary groups; `append: true` adds them.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/user_module.html
+    glossary: [lx-supplementary-group]
+
+  - id: rhce-admin-008
+    difficulty: 1
+    type: single
+    question: "Which module adds a public key to ~/.ssh/authorized_keys of a user on the managed nodes?"
+    options:
+      - id: a
+        text: "`ansible.posix.authorized_key`"
+      - id: b
+        text: "`ansible.builtin.user` with `generate_ssh_key: true`"
+        why: "This creates a new key pair for the user on the managed node. It does not add an existing public key."
+      - id: c
+        text: "`ansible.builtin.rpm_key`"
+        why: "rpm_key imports GPG keys for packages, not SSH keys."
+      - id: d
+        text: "`ansible.builtin.known_hosts`"
+        why: "known_hosts stores host keys of SSH servers, not keys that let users log in."
+    answer: [a]
+    explanation: |
+      Example: `ansible.posix.authorized_key: { user: dev, state: present,
+      key: "{{ lookup('file', 'files/dev.pub') }}" }`. The lookup reads the
+      file on the control node. The module creates ~/.ssh with the right
+      permissions if needed.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/authorized_key_module.html
+    glossary: [lx-ssh-key, ansible-fqcn]
+
+  - id: rhce-admin-009
+    difficulty: 2
+    type: single
+    question: "You want the line `PermitRootLogin no` in /etc/ssh/sshd_config. If a PermitRootLogin line already exists, it must be replaced, not added again. Which module and options fit best?"
+    options:
+      - id: a
+        text: "`ansible.builtin.lineinfile` with `regexp: '^PermitRootLogin'` and `line: 'PermitRootLogin no'`"
+      - id: b
+        text: "`ansible.builtin.copy` with `content: 'PermitRootLogin no'`"
+        why: "copy with content replaces the whole file with one line, so the rest of the config is lost."
+      - id: c
+        text: "`ansible.builtin.blockinfile` with `block: 'PermitRootLogin no'`"
+        why: "blockinfile adds a marked block. The old PermitRootLogin line stays, so there are two."
+      - id: d
+        text: "`ansible.builtin.shell: echo 'PermitRootLogin no' >> /etc/ssh/sshd_config`"
+        why: "This adds the line again on every run. It is not idempotent and does not replace the old line."
+    answer: [a]
+    explanation: |
+      lineinfile finds the last line that matches `regexp` and replaces it
+      with `line`. If no line matches, it adds `line` at the end. Add a
+      handler to reload sshd when the task reports changed.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/lineinfile_module.html
+    glossary: [lx-ssh, ansible-handler]
+
+  - id: rhce-admin-010
+    difficulty: 1
+    type: single
+    question: "Which task creates the directory /srv/data with owner apache and mode 0750?"
+    options:
+      - id: a
+        text: "`ansible.builtin.file: { path: /srv/data, state: directory, owner: apache, mode: '0750' }`"
+      - id: b
+        text: "`ansible.builtin.file: { path: /srv/data, state: touch, owner: apache, mode: '0750' }`"
+        why: "state: touch creates an empty file, not a directory."
+      - id: c
+        text: "`ansible.builtin.copy: { dest: /srv/data, owner: apache, mode: '0750' }`"
+        why: "copy needs src or content and copies a file. It is not the module for an empty directory."
+      - id: d
+        text: "`ansible.builtin.file: { path: /srv/data, state: directory, owner: apache, mode: 750 }`"
+        why: "Without quotes or a leading 0, YAML reads 750 as a decimal number, which gives wrong permissions."
+    answer: [a]
+    explanation: |
+      `state: directory` creates the directory (and its parents). Always
+      quote the mode (`'0750'`) or write it with a leading zero, so it is
+      read as octal. Other states: file, touch, link, hard, absent.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/file_module.html
+    glossary: [ansible-module]
+
+  - id: rhce-admin-011
+    difficulty: 2
+    type: single
+    question: "You must create a 1 GiB logical volume `lv_data` in a new volume group `vg_data` on the disk /dev/vdb, and put an XFS filesystem on it. Which modules, in order?"
+    options:
+      - id: a
+        text: "community.general.lvg, then community.general.lvol, then community.general.filesystem"
+      - id: b
+        text: "community.general.lvol, then community.general.lvg, then ansible.posix.mount"
+        why: "The volume group must exist before the logical volume. And mount does not create a filesystem."
+      - id: c
+        text: "ansible.builtin.lvg, then ansible.builtin.lvol, then ansible.builtin.filesystem"
+        why: "These modules are not in ansible.builtin. They are in the community.general collection."
+      - id: d
+        text: "community.general.parted, then ansible.posix.mount"
+        why: "parted only makes partitions, and mount does not create LVM or filesystems."
+    answer: [a]
+    explanation: |
+      `lvg` creates the volume group (`vg: vg_data, pvs: /dev/vdb`), `lvol`
+      creates the logical volume (`vg: vg_data, lv: lv_data, size: 1g`)
+      and `filesystem` formats it (`fstype: xfs, dev: /dev/vg_data/lv_data`).
+      Then ansible.posix.mount mounts it.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/community/general/lvg_module.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/community/general/lvol_module.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/community/general/filesystem_module.html
+    glossary: [lx-lvm, lx-filesystem, ansible-collection]
+
+  - id: rhce-admin-012
+    difficulty: 2
+    type: single
+    question: "Which `state` of `ansible.posix.mount` mounts the filesystem now AND writes the line in /etc/fstab?"
+    options:
+      - id: a
+        text: "`mounted`"
+      - id: b
+        text: "`present`"
+        why: "present only writes the fstab line. It does not mount the filesystem now."
+      - id: c
+        text: "`unmounted`"
+        why: "unmounted unmounts the filesystem and keeps the fstab line."
+      - id: d
+        text: "`ephemeral`"
+        why: "ephemeral mounts now but does not write fstab, so the mount is gone after a reboot."
+    answer: [a]
+    explanation: |
+      `mounted` creates the mount point if needed, mounts the device and
+      writes /etc/fstab, so the mount persists after a reboot. `absent`
+      unmounts and removes the fstab line. Use `src`, `path`, `fstype` and
+      `opts`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/mount_module.html
+    glossary: [lx-fstab, lx-filesystem]
+
+  - id: rhce-admin-013
+    difficulty: 2
+    type: single
+    question: "Which task creates partition 1 of 500 MiB on /dev/vdc?"
+    options:
+      - id: a
+        text: "`community.general.parted: { device: /dev/vdc, number: 1, state: present, part_end: 500MiB }`"
+      - id: b
+        text: "`community.general.parted: { device: /dev/vdc1, size: 500MiB }`"
+        why: "device is the whole disk, not the partition, and parted has no size option (use part_start and part_end)."
+      - id: c
+        text: "`community.general.lvol: { vg: vdc, lv: '1', size: 500m }`"
+        why: "lvol creates LVM logical volumes in a volume group, not disk partitions."
+      - id: d
+        text: "`community.general.filesystem: { dev: /dev/vdc, fstype: xfs, size: 500MiB }`"
+        why: "filesystem formats a device. It does not create partitions."
+    answer: [a]
+    explanation: |
+      parted works on the disk given in `device`. `number` is the partition
+      number, `part_start` (default 0%) and `part_end` set its limits. Add
+      `flags: [lvm]` if the partition will be an LVM physical volume.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/community/general/parted_module.html
+    glossary: [lx-partition]
+
+  - id: rhce-admin-014
+    difficulty: 2
+    type: single
+    question: "Apache must be allowed to connect to the network, and the setting must stay after a reboot. Which task is correct?"
+    options:
+      - id: a
+        text: "`ansible.posix.seboolean: { name: httpd_can_network_connect, state: true, persistent: true }`"
+      - id: b
+        text: "`ansible.posix.seboolean: { name: httpd_can_network_connect, state: true }`"
+        why: "Without persistent: true the boolean changes only until the next reboot."
+      - id: c
+        text: "`ansible.posix.selinux: { state: permissive }`"
+        why: "This weakens SELinux for the whole system. The task only needs one boolean."
+      - id: d
+        text: "`community.general.sefcontext: { target: httpd_can_network_connect, setype: on }`"
+        why: "sefcontext manages file context rules, not booleans."
+    answer: [a]
+    explanation: |
+      seboolean is like `setsebool`. `persistent: true` is like
+      `setsebool -P`: the value is written to the policy and survives a
+      reboot.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/seboolean_module.html
+    glossary: [lx-selinux-boolean, lx-selinux]
+
+  - id: rhce-admin-015
+    difficulty: 3
+    type: multiple
+    question: "Web files are in /srv/web. They must have the SELinux type httpd_sys_content_t, also after a relabel. Which TWO tasks do you need? (Select 2)"
+    options:
+      - id: a
+        text: "`community.general.sefcontext: { target: '/srv/web(/.*)?', setype: httpd_sys_content_t, state: present }`"
+      - id: b
+        text: "`ansible.builtin.command: restorecon -Rv /srv/web`"
+      - id: c
+        text: "`ansible.builtin.file: { path: /srv/web, setype: httpd_sys_content_t }` only"
+        why: "This changes the label now (like chcon), but a relabel or restorecon puts the old type back."
+      - id: d
+        text: "`ansible.posix.selinux: { policy: targeted, state: enforcing }`"
+        why: "This sets the SELinux mode. It does not change the type of any file."
+    answer: [a, b]
+    explanation: |
+      sefcontext adds a rule like `semanage fcontext -a`. It does not
+      change existing files, so you then run restorecon (often in a handler
+      notified by the sefcontext task). The rule stays after a relabel.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/community/general/sefcontext_module.html
+    glossary: [lx-selinux-fcontext, lx-selinux]
+
+  - id: rhce-admin-016
+    difficulty: 2
+    type: single
+    question: "Which task makes the user backup run /usr/local/bin/backup.sh every day at 02:30?"
+    options:
+      - id: a
+        text: "`ansible.builtin.cron: { name: nightly backup, user: backup, minute: '30', hour: '2', job: /usr/local/bin/backup.sh }`"
+      - id: b
+        text: "`ansible.builtin.cron: { user: backup, minute: '2', hour: '30', job: /usr/local/bin/backup.sh }`"
+        why: "minute and hour are swapped, and without name the module cannot find the job again, so it adds duplicates."
+      - id: c
+        text: "`ansible.builtin.lineinfile: { path: /etc/crontab, line: '30 2 * * * /usr/local/bin/backup.sh' }`"
+        why: "/etc/crontab lines need a user field. And the task says the job belongs to the user backup."
+      - id: d
+        text: "`ansible.builtin.systemd: { name: backup.sh, enabled: true }`"
+        why: "backup.sh is not a systemd unit. Scheduling with systemd needs a timer unit."
+    answer: [a]
+    explanation: |
+      The cron module writes the job in the user's crontab with a comment
+      `#Ansible: <name>`. The name is how it finds the job on the next run,
+      so the task stays idempotent. Fields not given default to `*`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/cron_module.html
+    glossary: [lx-cron, ansible-idempotent]
+
+  - id: rhce-admin-017
+    difficulty: 2
+    type: single
+    question: "The file /tmp/app.tar.gz is already on the managed node. Which task extracts it to /opt/app on that node?"
+    options:
+      - id: a
+        text: "`ansible.builtin.unarchive: { src: /tmp/app.tar.gz, dest: /opt/app, remote_src: true }`"
+      - id: b
+        text: "`ansible.builtin.unarchive: { src: /tmp/app.tar.gz, dest: /opt/app }`"
+        why: "Without remote_src: true, unarchive looks for the file on the control node and copies it first."
+      - id: c
+        text: "`community.general.archive: { path: /tmp/app.tar.gz, dest: /opt/app }`"
+        why: "archive creates archives (compresses). It does not extract them."
+      - id: d
+        text: "`ansible.builtin.copy: { src: /tmp/app.tar.gz, dest: /opt/app, decompress: true }`"
+        why: "copy has no option to extract archives."
+    answer: [a]
+    explanation: |
+      unarchive copies the archive from the control node by default.
+      `remote_src: true` uses a file that is already on the managed node.
+      The destination directory must exist. To create an archive, use
+      community.general.archive (`path`, `dest`, `format: gz`).
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/unarchive_module.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/community/general/archive_module.html
+    glossary: [ansible-control-node, ansible-managed-node]
+
+  - id: rhce-admin-018
+    difficulty: 1
+    type: multiple
+    question: "Which TWO of these modules are NOT part of ansible-core (ansible.builtin), so you must install a collection to use them? (Select 2)"
+    options:
+      - id: a
+        text: "`firewalld`"
+      - id: b
+        text: "`lvg`"
+      - id: c
+        text: "`lineinfile`"
+        why: "lineinfile is in ansible.builtin and comes with ansible-core."
+      - id: d
+        text: "`dnf`"
+        why: "dnf is in ansible.builtin and comes with ansible-core."
+    answer: [a, b]
+    explanation: |
+      ansible-core ships only ansible.builtin. firewalld, mount,
+      authorized_key, seboolean and selinux are in ansible.posix. lvg,
+      lvol, filesystem, parted, archive and sefcontext are in
+      community.general. Use the FQCN so it is clear where each module
+      comes from.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/firewalld_module.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/community/general/lvg_module.html
+    glossary: [ansible-collection, ansible-fqcn]

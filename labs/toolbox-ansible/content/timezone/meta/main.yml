@@ -1,0 +1,9 @@
+galaxy_info:
+  author: k8s-study-lab
+  description: Set the time zone of a host (lab role, no internet needed)
+  license: Apache-2.0
+  min_ansible_version: "2.14"
+  platforms:
+    - name: EL
+      versions: ["9"]
+dependencies: []

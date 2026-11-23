@@ -1,0 +1,65 @@
+id: rhce-content-001
+title: A hosts file from a Jinja2 template
+domain: content
+difficulty: 3
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  Write the template `/root/ansible/templates/lab-hosts.j2` and the playbook
+  `/root/ansible/lab-hosts.yml`. The playbook runs on **all** managed nodes and writes
+  `/etc/lab-hosts` from the template.
+
+  The file must have **one line per host of the inventory group `all`**, in the order of
+  `groups['all']`, with the default IPv4 address and the short host name:
+  ```
+  172.20.0.3 node1
+  172.20.0.4 node2
+  ...
+  ```
+  (Use the facts of every host: `hostvars`. The addresses in your lab are different.)
+checks:
+  - name: /etc/lab-hosts is the same on every node and has one correct line per host
+    run: |
+      want=""
+      for n in node1 node2 node3; do
+        ip=$(lab-node $n "ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'")
+        want="$want$ip $n"$'\n'
+      done
+      for n in node1 node2 node3; do
+        [ "$(lab-node $n cat /etc/lab-hosts)" = "${want%$'\n'}" ] || exit 1
+      done
+  - name: The playbook uses the template file
+    run: '[ -f /root/ansible/templates/lab-hosts.j2 ] && grep -q "lab-hosts.j2" /root/ansible/lab-hosts.yml && grep -q hostvars /root/ansible/templates/lab-hosts.j2'
+solution: |
+  cd /root/ansible
+  mkdir -p templates
+  cat > templates/lab-hosts.j2 <<'J2'
+  {% for host in groups['all'] %}
+  {{ hostvars[host]['ansible_facts']['default_ipv4']['address'] }} {{ hostvars[host]['ansible_facts']['hostname'] }}
+  {% endfor %}
+  J2
+  cat > lab-hosts.yml <<'YAML'
+  - name: Hosts file for the lab
+    hosts: all
+    tasks:
+      - name: Write /etc/lab-hosts
+        ansible.builtin.template:
+          src: templates/lab-hosts.j2
+          dest: /etc/lab-hosts
+  YAML
+  ansible-playbook lab-hosts.yml
+  ansible node1 -a 'cat /etc/lab-hosts'
+  # The play runs on all hosts, so the facts of every host are gathered before the template.
+auto_solution: |
+  cd /root/ansible && mkdir -p templates
+  printf '%s\n' "{% for host in groups['all'] %}" \
+    "{{ hostvars[host]['ansible_facts']['default_ipv4']['address'] }} {{ hostvars[host]['ansible_facts']['hostname'] }}" \
+    '{% endfor %}' > templates/lab-hosts.j2
+  printf '%s\n' '- hosts: all' '  tasks:' '    - ansible.builtin.template: { src: templates/lab-hosts.j2, dest: /etc/lab-hosts }' > lab-hosts.yml
+  ansible-playbook lab-hosts.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_templating.html
+  - https://docs.ansible.com/projects/ansible/latest/reference_appendices/special_variables.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/template_module.html

@@ -1,0 +1,89 @@
+id: cks-runtime-007
+title: Turn on API audit logging with kubeadm
+domain: runtime
+difficulty: 3
+minutes: 20
+environment: cks-node
+mock_exam: false   # needs the kubeadm node environment
+task: |
+  The kubeadm API server on `controlplane` writes no audit log. Turn it on (`ssh controlplane`).
+
+  1. Create the audit policy `/etc/kubernetes/audit/policy.yaml`:
+     - requests on **Secrets** are logged at level `Metadata` (never the Secret data)
+     - nothing else is logged (level `None`)
+  2. Change the API server static Pod `/etc/kubernetes/manifests/kube-apiserver.yaml`:
+     - `--audit-policy-file=/etc/kubernetes/audit/policy.yaml`
+     - `--audit-log-path=/var/log/kubernetes/audit/audit.log`
+     - keep old log files **30** days, at most **10** old files, rotate at **100** MB
+     - mount `/etc/kubernetes/audit` (read-only) and `/var/log/kubernetes/audit` from the node
+       into the container (`hostPath` volumes)
+
+  When the API server runs again, kube-bench checks `1.2.16` to `1.2.19` must pass and a new
+  Secret must show up in the log.
+checks:
+  - name: kube-bench 1.2.16 to 1.2.19 (audit log flags) are PASS
+    run: ssh -n controlplane lab-cks bench 1.2.16 1.2.17 1.2.18 1.2.19
+  - name: Creating a Secret writes a Metadata event to /var/log/kubernetes/audit/audit.log
+    run: |
+      n=audit-probe-$RANDOM
+      kubectl -n default create secret generic $n --from-literal=k=v >/dev/null &&
+      sleep 3 &&
+      ssh -n controlplane cat /var/log/kubernetes/audit/audit.log |
+        jq -e --arg n "$n" 'select(.objectRef.name==$n and .objectRef.resource=="secrets" and .verb=="create" and .level=="Metadata")' >/dev/null
+      r=$?; kubectl -n default delete secret $n >/dev/null 2>&1; exit $r
+  - name: Other resources (a new ConfigMap) are not logged
+    run: |
+      n=audit-probe-$RANDOM
+      kubectl -n default create configmap $n --from-literal=k=v >/dev/null && sleep 3 &&
+      log=$(ssh -n controlplane cat /var/log/kubernetes/audit/audit.log) && [ -n "$log" ] &&
+      ! echo "$log" | grep -q "\"$n\""
+      r=$?; kubectl -n default delete configmap $n >/dev/null 2>&1; exit $r
+  - name: The API server answers
+    run: kubectl get --raw /readyz >/dev/null
+    guard: true
+solution: |
+  ssh controlplane
+  mkdir -p /etc/kubernetes/audit
+  cat > /etc/kubernetes/audit/policy.yaml <<'YAML'
+  apiVersion: audit.k8s.io/v1
+  kind: Policy
+  omitStages: [RequestReceived]
+  rules:
+  - level: Metadata
+    resources:
+    - group: ""
+      resources: ["secrets"]
+  - level: None
+  YAML
+  vi /etc/kubernetes/manifests/kube-apiserver.yaml
+  # spec.containers[0].command:
+  #   - --audit-policy-file=/etc/kubernetes/audit/policy.yaml
+  #   - --audit-log-path=/var/log/kubernetes/audit/audit.log
+  #   - --audit-log-maxage=30
+  #   - --audit-log-maxbackup=10
+  #   - --audit-log-maxsize=100
+  # spec.containers[0].volumeMounts:
+  #   - { name: audit-policy, mountPath: /etc/kubernetes/audit, readOnly: true }
+  #   - { name: audit-log, mountPath: /var/log/kubernetes/audit }
+  # spec.volumes:
+  #   - name: audit-policy
+  #     hostPath: { path: /etc/kubernetes/audit, type: DirectoryOrCreate }
+  #   - name: audit-log
+  #     hostPath: { path: /var/log/kubernetes/audit, type: DirectoryOrCreate }
+  # wait for the API server (1-2 minutes); if it does not come back: crictl ps -a, crictl logs
+  exit
+  kubectl create secret generic test --from-literal=a=b
+  ssh controlplane tail -1 /var/log/kubernetes/audit/audit.log
+auto_solution: |
+  ssh -n controlplane 'mkdir -p /etc/kubernetes/audit && printf "%s\n" "apiVersion: audit.k8s.io/v1" "kind: Policy" \
+      "omitStages: [RequestReceived]" "rules:" "- level: Metadata" "  resources:" "  - group: \"\"" "    resources: [secrets]" \
+      "- level: None" > /etc/kubernetes/audit/policy.yaml
+    f=/etc/kubernetes/manifests/kube-apiserver.yaml
+    sed -i "s#^    - kube-apiserver\$#&\n    - --audit-policy-file=/etc/kubernetes/audit/policy.yaml\n    - --audit-log-path=/var/log/kubernetes/audit/audit.log\n    - --audit-log-maxage=30\n    - --audit-log-maxbackup=10\n    - --audit-log-maxsize=100#" $f
+    sed -i "s#^    volumeMounts:\$#&\n    - { name: audit-policy, mountPath: /etc/kubernetes/audit, readOnly: true }\n    - { name: audit-log, mountPath: /var/log/kubernetes/audit }#" $f
+    sed -i "s#^  volumes:\$#&\n  - { name: audit-policy, hostPath: { path: /etc/kubernetes/audit, type: DirectoryOrCreate } }\n  - { name: audit-log, hostPath: { path: /var/log/kubernetes/audit, type: DirectoryOrCreate } }#" $f
+    lab-cks wait-apiserver'
+  for i in $(seq 60); do ssh -n controlplane ps -eo args | grep "^kube-apiserver " | grep -q audit-log-path && kubectl get --raw /readyz >/dev/null 2>&1 && break; sleep 3; done
+docs:
+  - https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/
+  - https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/

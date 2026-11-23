@@ -1,0 +1,7 @@
+#!/bin/bash
+# Run a command as root on a managed node (used by task setups and checks):
+#   lab-node node1 'systemctl is-active httpd; ss -tlnp'   one argument = a shell command line
+#   lab-node node1 grep -q '^Listen 80$' /etc/httpd/conf/httpd.conf   several = one command, quoted
+n=$1; shift
+if [ $# -eq 1 ]; then cmd=$1; else cmd=$(printf '%q ' "$@"); fi
+exec ssh -n -o BatchMode=yes -o ConnectTimeout=5 "ansible@$n" sudo -n bash -c "$(printf '%q' "$cmd")"

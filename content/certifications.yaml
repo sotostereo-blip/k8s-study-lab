@@ -239,6 +239,33 @@ certifications:
         - The exam runs on Ubuntu.
       checked: "2026-11"
       url: https://training.linuxfoundation.org/certification/linux-foundation-certified-sysadmin-lfcs/
+  - id: rhce
+    name: Red Hat Certified Engineer (RHCE, EX294)
+    short: RHCE
+    area: Linux and containers
+    exam: rhce
+    track: rhce
+    after: [lfcs]   # suggested study order (the real RHCE needs a current RHCSA)
+    description: Hands-on Ansible labs on an AlmaLinux 9 control node and three managed nodes (playbooks, roles, collections, templates, Vault) and concept questions.
+    official:
+      provider: Red Hat
+      format: Performance-based. You write Ansible content that configures real RHEL 9 systems, in a classroom, a testing center or remotely
+      questions: About 15-20 tasks (reported by candidates; Red Hat gives no number)
+      minutes: 240
+      passing: 210 of 300 points, 70% (Red Hat certification policy; reported by candidates for EX294)
+      cost: Depends on the country (about USD 400-500; Red Hat shows the price for your location)
+      includes:
+        - Scores come from Red Hat Certification Central, usually within 3 US business days, as one total score
+      prerequisites: A current RHCSA (EX200) certification is needed to become an RHCE
+      valid: 3 years
+      valid_years: 3
+      renewal: Pass a Red Hat exam that keeps the certification current before it expires.
+      notes:
+        - "The exam is based on RHEL 9 and Ansible Automation Platform: ansible-navigator, ansible-playbook, roles and Content Collections."
+        - Configurations must persist after a reboot without intervention.
+        - These labs use AlmaLinux 9 (a RHEL 9 rebuild) with ansible-core 2.14; SELinux, disks and ansible-navigator are covered by questions only.
+      checked: "2026-11"
+      url: https://www.redhat.com/en/services/training/ex294-red-hat-certified-engineer-rhce-exam-red-hat-enterprise-linux
   - id: dca
     name: Docker Certified Associate
     short: DCA

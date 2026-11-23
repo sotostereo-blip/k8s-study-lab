@@ -1,0 +1,244 @@
+# Ansible glossary (RHCE - Red Hat Certified Engineer, EX294, ansible-core 2.14 on RHEL 9).
+# Terms reused from other files: yaml (glossary.yaml); lx-ssh, lx-ssh-key, lx-sudo, lx-systemd,
+# lx-lvm, lx-filesystem, lx-fstab, lx-cron, lx-selinux, lx-ntp (linux.yaml).
+# The plain words "module", "template", "Role", "tags", "Vault" and "idempotent" already belong to
+# other terms (Terraform, Docker, Kubernetes, HashiCorp Vault), so the Ansible terms here use
+# longer forms ("Ansible module", "Ansible Vault"). Common words with a special meaning in Ansible
+# ("inventory", "handler", "fact", "collection", "playbook") set certs: [rhce].
+terms:
+- id: ansible
+  term: Ansible
+  match: [Ansible]
+  definition: An open source automation tool from Red Hat. It connects to machines over SSH and runs tasks written in YAML. It needs no agent on the managed machines.
+  es: Herramienta de automatización de código abierto; se conecta por SSH y ejecuta tareas escritas en YAML, sin agente.
+- id: ansible-control-node
+  term: Control node
+  match: [control node, control nodes]
+  definition: The machine where Ansible is installed and where you run ansible, ansible-playbook and ansible-navigator. It needs Python and SSH access to the managed nodes.
+  es: Máquina donde está instalado Ansible y desde donde se ejecutan los comandos.
+- id: ansible-managed-node
+  term: Managed node
+  match: [managed node, managed nodes, managed host, managed hosts]
+  definition: A machine that Ansible configures. It needs SSH and Python, but no Ansible software. Managed nodes are listed in the inventory.
+  es: Máquina que Ansible configura; solo necesita SSH y Python.
+- id: ansible-inventory
+  term: Inventory (Ansible)
+  match: [inventory, inventories, inventory file, ansible-inventory]
+  certs: [rhce]
+  definition: "The list of managed nodes and their groups, in INI or YAML format. Groups can contain other groups (children) and variables. Check it with ansible-inventory --graph."
+  es: "Lista de nodos gestionados y sus grupos (formato INI o YAML)."
+- id: ansible-host-pattern
+  term: Host pattern
+  match: [host pattern, host patterns]
+  definition: "The expression that selects hosts from the inventory, for example all, webservers, 'web:&prod' or 'all:!db1'. Used in hosts: and with --limit."
+  es: "Expresión que elige hosts del inventario (all, un grupo, unión, intersección, exclusión)."
+- id: ansible-group-vars
+  term: group_vars and host_vars
+  match: [group_vars, host_vars]
+  definition: Directories next to the inventory or the playbook. A file group_vars/<group>.yml or host_vars/<host>.yml holds variables for that group or host.
+  es: Directorios con ficheros de variables por grupo o por host.
+- id: ansible-cfg
+  term: ansible.cfg
+  match: [ansible.cfg]
+  definition: "The Ansible configuration file. Ansible uses only the first one it finds: $ANSIBLE_CONFIG, then ./ansible.cfg, then ~/.ansible.cfg, then /etc/ansible/ansible.cfg."
+  es: "Fichero de configuración de Ansible; se usa solo el primero que se encuentra."
+- id: ansible-become
+  term: become (privilege escalation)
+  match: ["become: true", become_user, become_method, become_ask_pass]
+  certs: [rhce]
+  definition: "The Ansible keywords that run tasks as another user, usually root through sudo. become: true turns it on; become_user (default root) and become_method (default sudo) set how."
+  es: "Palabras clave de Ansible para ejecutar tareas como otro usuario (normalmente root con sudo)."
+- id: ansible-ad-hoc
+  term: Ad hoc command
+  match: [ad hoc command, ad hoc commands]
+  definition: "A single Ansible task run from the command line with the ansible command, without a playbook. Example: ansible all -m ansible.builtin.ping."
+  es: "Tarea única ejecutada desde la línea de comandos con 'ansible', sin playbook."
+- id: ansible-module
+  term: Ansible module
+  match: [Ansible module, Ansible modules]
+  certs: [rhce]
+  definition: A unit of code that does one job on a managed node, for example install a package (dnf) or copy a file (copy). Each task calls one module.
+  es: Pieza de código que hace un trabajo concreto en el nodo; cada tarea llama a un módulo.
+- id: ansible-doc
+  term: ansible-doc
+  match: [ansible-doc]
+  definition: "The command that shows the documentation of installed modules and plugins, offline. ansible-doc -l lists them and ansible-doc -s <module> prints a short example."
+  es: "Comando que muestra la documentación de módulos y plugins instalados, sin internet."
+- id: ansible-navigator
+  term: ansible-navigator
+  match: [ansible-navigator, ansible-navigator.yml]
+  definition: "A text-based tool to run playbooks and browse collections, modules and inventories. It can run inside an execution environment (a container image). Its settings file is ansible-navigator.yml."
+  es: "Herramienta de texto para ejecutar playbooks y explorar colecciones, módulos e inventarios."
+- id: ansible-execution-environment
+  term: Execution environment
+  match: [execution environment, execution environments]
+  definition: A container image with ansible-core, Python, collections and their dependencies. ansible-navigator can run playbooks inside it so every run uses the same tools.
+  es: Imagen de contenedor con ansible-core, Python y colecciones para ejecutar playbooks.
+- id: ansible-playbook
+  term: Playbook
+  match: [playbook, playbooks, ansible-playbook]
+  certs: [rhce]
+  definition: A YAML file with one or more plays. Each play maps a group of hosts to a list of tasks. You run it with ansible-playbook or ansible-navigator run.
+  es: Fichero YAML con una o más plays; cada play aplica tareas a un grupo de hosts.
+- id: ansible-variable-precedence
+  term: Variable precedence
+  match: [variable precedence]
+  definition: The rules that decide which value wins when the same variable is set in many places. Role defaults are the lowest; extra vars (-e) are always the highest.
+  es: Reglas que deciden qué valor gana cuando una variable se define en varios sitios.
+- id: ansible-fact
+  term: Fact (Ansible)
+  match: [fact, facts, ansible_facts, gather_facts]
+  certs: [rhce]
+  definition: "Information that Ansible collects from a managed node at the start of a play (setup module): OS, IP addresses, disks, memory. Read it in ansible_facts."
+  es: "Información que Ansible recoge del nodo al empezar la play (SO, IPs, discos...)."
+- id: ansible-magic-variable
+  term: Magic variable
+  match: [magic variable, magic variables, hostvars, inventory_hostname, group_names]
+  definition: "A variable that Ansible sets for you and you cannot change, such as hostvars, groups, group_names and inventory_hostname."
+  es: "Variable que Ansible define automáticamente (hostvars, groups, inventory_hostname...)."
+- id: ansible-register
+  term: register
+  match: [register, registered variable, registered variables]
+  certs: [rhce]
+  definition: "A task keyword that saves the result of a task (rc, stdout, changed, failed...) in a variable for later tasks."
+  es: "Palabra clave que guarda el resultado de una tarea en una variable."
+- id: ansible-loop
+  term: loop (Ansible)
+  match: [loop_control, with_items, loop keyword]
+  definition: "The task keyword that repeats a task for each item of a list. The current item is in the item variable; loop_control changes its name or label."
+  es: "Palabra clave que repite una tarea para cada elemento de una lista (variable item)."
+- id: ansible-handler
+  term: Handler
+  match: [handler, handlers, notify, flush_handlers]
+  certs: [rhce]
+  definition: "A task that runs only when another task notifies it and reports changed. Notified handlers run once, at the end of the play section, unless you flush them earlier with meta: flush_handlers."
+  es: "Tarea que solo se ejecuta si otra la notifica con un cambio; corre al final de la play."
+- id: ansible-block
+  term: block, rescue and always
+  match: [rescue, block and rescue]
+  certs: [rhce]
+  definition: "block groups tasks. If a task in the block fails, the tasks in rescue run. The tasks in always run in every case, like try/catch/finally."
+  es: "Agrupa tareas; rescue se ejecuta si falla algo y always se ejecuta siempre."
+- id: ansible-check-mode
+  term: Check mode
+  match: [check mode, dry run]
+  certs: [rhce]
+  definition: "A dry run (ansible-playbook -C or --check). Ansible reports what it would change but changes nothing. Add --diff to see the changes in files."
+  es: "Simulación (-C): Ansible informa de lo que cambiaría sin cambiar nada."
+- id: ansible-idempotent
+  term: Idempotence (Ansible)
+  match: [idempotence, idempotent task, idempotent tasks]
+  definition: "Running the same task again does not change the system again. A good playbook reports changed only on the first run and ok on the next runs."
+  es: "Ejecutar la misma tarea otra vez no vuelve a cambiar el sistema."
+- id: ansible-role
+  term: Ansible role
+  match: [Ansible role, Ansible roles, role directory, roles_path]
+  certs: [rhce]
+  definition: "A reusable unit with a fixed directory layout (tasks, handlers, defaults, vars, templates, files, meta). Playbooks use it with roles:, import_role or include_role."
+  es: "Unidad reutilizable con estructura fija de directorios (tasks, handlers, defaults...)."
+- id: ansible-role-defaults
+  term: Role defaults
+  match: [role defaults, defaults/main.yml]
+  definition: Variables in defaults/main.yml of a role. They have the lowest precedence, so any other value (inventory, play vars, -e) replaces them. Use them for values users should change.
+  es: Variables por defecto de un rol; tienen la menor precedencia.
+- id: ansible-collection
+  term: Content Collection
+  match: [collection, collections, Content Collection, Content Collections, collections_path]
+  certs: [rhce]
+  definition: "A package of Ansible content (modules, roles, plugins) with a namespace and a name, like ansible.posix or community.general. Install it with ansible-galaxy collection install."
+  es: "Paquete de contenido Ansible (módulos, roles, plugins) con namespace y nombre."
+- id: ansible-fqcn
+  term: FQCN
+  match: [FQCN, fully qualified collection name]
+  definition: "Fully qualified collection name: namespace.collection.name, for example ansible.builtin.copy or ansible.posix.firewalld. It says exactly which module you mean."
+  es: "Nombre completo namespace.colección.módulo (por ejemplo ansible.builtin.copy)."
+- id: ansible-galaxy
+  term: ansible-galaxy
+  match: [ansible-galaxy, Ansible Galaxy]
+  definition: "The command to create, install and list roles and collections (ansible-galaxy role init, ansible-galaxy collection install). Ansible Galaxy is also the public website with community content."
+  es: "Comando para crear, instalar y listar roles y colecciones; también el sitio público."
+- id: ansible-requirements-file
+  term: requirements.yml
+  match: [requirements.yml, requirements file]
+  definition: "A YAML file that lists the roles and collections a project needs, with sources and versions. Install them with ansible-galaxy install -r requirements.yml."
+  es: "Fichero YAML con los roles y colecciones que necesita un proyecto."
+- id: ansible-automation-hub
+  term: Automation hub
+  match: [automation hub]
+  definition: Red Hat's server for certified and supported Ansible collections (console.redhat.com), or a private copy of it in your company.
+  es: Servidor de Red Hat con colecciones certificadas y soportadas.
+- id: rhel-system-roles
+  term: RHEL system roles
+  match: [RHEL system roles, rhel-system-roles, system role, system roles]
+  definition: "Roles from Red Hat that configure common RHEL services (timesync, selinux, storage, network, firewall...). The rhel-system-roles package installs them under /usr/share/ansible/."
+  es: "Roles de Red Hat para configurar servicios comunes de RHEL (timesync, selinux, storage...)."
+- id: jinja2
+  term: Jinja2
+  match: [Jinja2, Jinja]
+  definition: "The template language Ansible uses for variables and templates: {{ expression }}, {% for %} and {% if %} statements, and filters."
+  es: "Lenguaje de plantillas que usa Ansible para variables y plantillas."
+- id: ansible-template-module
+  term: template module
+  match: [template module, ansible.builtin.template]
+  certs: [rhce]
+  definition: The module that renders a Jinja2 template file (.j2) on the control node with the host's variables and writes the result to a file on the managed node.
+  es: Módulo que procesa una plantilla Jinja2 y copia el resultado al nodo gestionado.
+- id: ansible-filter
+  term: Filter (Jinja2)
+  match: [filter, filters, Jinja2 filter, Jinja2 filters]
+  certs: [rhce]
+  definition: "A function that changes a value inside {{ }}, written after a pipe: {{ name | upper }}, {{ port | default(80) }}, {{ pw | password_hash('sha512') }}."
+  es: "Función que transforma un valor dentro de {{ }}, después de una barra |."
+- id: ansible-vault
+  term: Ansible Vault
+  match: [Ansible Vault, ansible-vault, vault password, vault-encrypted]
+  certs: [rhce]
+  definition: "The Ansible feature (and ansible-vault command) that encrypts files and variables with AES256 and a password. Not the same as HashiCorp Vault, which is a secrets server."
+  es: "Función de Ansible que cifra ficheros y variables con una contraseña; no es HashiCorp Vault."
+- id: ansible-vault-id
+  term: Vault ID
+  match: [vault ID, vault IDs, vault-id]
+  certs: [rhce]
+  definition: "A label for one vault password, used with --vault-id label@source (for example dev@prompt or prod@/path/file). It lets one playbook use several vault passwords."
+  es: "Etiqueta de una contraseña de Ansible Vault; permite usar varias contraseñas."
+- id: ansible-encrypt-string
+  term: encrypt_string
+  match: [encrypt_string]
+  definition: "ansible-vault encrypt_string encrypts one value and prints it as a !vault variable that you paste into a normal YAML file."
+  es: "Cifra un solo valor y lo imprime como variable !vault para pegarla en un YAML."
+- id: ansible-password-hash
+  term: password_hash filter
+  match: [password_hash]
+  definition: "A filter that turns a plain password into a crypt hash for /etc/shadow, for example {{ 'secret' | password_hash('sha512') }}. The user module needs a hash, not plain text."
+  es: "Filtro que convierte una contraseña en un hash para /etc/shadow."
+- id: lx-firewalld
+  term: firewalld
+  match: [firewalld, firewall-cmd]
+  definition: "The default firewall service on RHEL. It uses zones and services; firewall-cmd changes the runtime config, and --permanent changes the saved config."
+  es: "Servicio de cortafuegos por defecto en RHEL (zonas y servicios)."
+- id: lx-dnf
+  term: DNF and RPM
+  match: [DNF, YUM, RPM, RPM package, RPM packages, DNF repository, DNF repositories]
+  definition: "RPM is the package format of RHEL. DNF (yum is an alias on RHEL 9) installs RPM packages and their dependencies from repositories defined in /etc/yum.repos.d/*.repo."
+  es: "RPM es el formato de paquetes de RHEL; DNF los instala desde repositorios."
+- id: lx-gpg-key
+  term: GPG key (RPM)
+  match: [GPG key, GPG keys]
+  definition: The public key that DNF uses to check the signature of RPM packages from a repository. Import it with rpm --import or the rpm_key module.
+  es: Clave pública para comprobar la firma de los paquetes RPM.
+- id: lx-partition
+  term: Partition
+  match: [partition, partitions, partition table, parted]
+  certs: [rhce, lfcs]
+  definition: A part of a disk with a start and an end, listed in the partition table (GPT or MBR). Tools like parted create partitions; you put a filesystem or LVM on them.
+  es: Parte de un disco definida en la tabla de particiones.
+- id: lx-selinux-boolean
+  term: SELinux boolean
+  match: [SELinux boolean, SELinux booleans, setsebool, seboolean]
+  definition: An on/off switch that changes part of the SELinux policy without writing policy, for example httpd_can_network_connect. setsebool -P makes the change persistent.
+  es: Interruptor on/off de la política SELinux; -P lo hace permanente.
+- id: lx-selinux-fcontext
+  term: SELinux file context rule
+  match: [file context, file contexts, semanage fcontext, restorecon]
+  definition: "A rule (semanage fcontext) that says which SELinux type files in a path should have. restorecon then applies the rule to the existing files."
+  es: "Regla que define el tipo SELinux de una ruta; restorecon la aplica a los ficheros."

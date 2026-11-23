@@ -1,0 +1,36 @@
+# Hands-on labs for the RHCE (Red Hat Certified Engineer, EX294: Ansible on RHEL 9).
+# Red Hat publishes the objectives but no weights; the weights follow the number of objectives
+# (same domains as content/rhce/exam.yaml). The labs run on AlmaLinux 9 (a RHEL 9 rebuild):
+# SELinux, real disks and ansible-navigator (it needs container images) are not available in
+# Docker, so those objectives are covered by questions only.
+id: rhce
+name: Red Hat Certified Engineer (RHCE)
+exam_minutes: 240
+passing_score: 70
+intro: "an AlmaLinux 9 control node and three managed nodes (with systemd) in Docker"
+domains:
+  - { id: config, name: "Install and configure an Ansible control node", weight: 20 }
+  - { id: playbooks, name: "Plays and playbooks", weight: 25 }
+  - { id: admin, name: "Automate RHCSA tasks with Ansible modules", weight: 30 }
+  - { id: roles, name: "Roles and Content Collections", weight: 15 }
+  - { id: content, name: "Templates and Ansible Vault", weight: 10 }
+environments:
+  ansible:
+    name: "AlmaLinux 9 control node + node1, node2, node3"
+    nodes: 0
+    label: "Ansible"
+    tools: "You are root on `control` (project: /root/ansible). Managed nodes: `node1` `node2` `node3` (user `ansible`)"
+    ready: "lab-ready"
+    ready_timeout: 300
+mock: true
+mock_environment: ansible   # all mock exam tasks run together on the same four hosts
+exam_rules:
+  docs: []
+  local:
+    - "ansible-doc (module and plugin documentation) and man pages"
+    - "Documents installed with the packages (/usr/share/doc, /usr/share/ansible)"
+  notes:
+    - "No internet in the real exam: only the documentation installed on the systems."
+    - "Configurations must persist after a reboot without intervention."
+    - "Work as described in each task (file names and paths are checked)."
+  source: "https://www.redhat.com/en/services/training/ex294-red-hat-certified-engineer-rhce-exam-red-hat-enterprise-linux"

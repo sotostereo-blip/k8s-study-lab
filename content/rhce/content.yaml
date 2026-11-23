@@ -1,0 +1,162 @@
+domain: content
+questions:
+  - id: rhce-content-001
+    difficulty: 2
+    type: single
+    question: |
+      A template `hosts.j2` must create one line for every host in the inventory,
+      with its IPv4 address and its name. Facts were gathered for all hosts.
+      Which loop is correct?
+    options:
+      - id: a
+        text: "`{% for h in groups['all'] %}{{ hostvars[h]['ansible_facts']['default_ipv4']['address'] }} {{ h }}{% endfor %}`"
+      - id: b
+        text: "`{{ for h in groups['all'] }}{{ h.address }} {{ h }}{{ endfor }}`"
+        why: "Statements like for use {% %}, not {{ }}. And h is only a host name string, not an object with an address."
+      - id: c
+        text: "`{% for h in hostvars %}{{ ansible_facts['default_ipv4']['address'] }} {{ h }}{% endfor %}`"
+        why: "ansible_facts here is the current host's facts, so every line would get the same address."
+      - id: d
+        text: "`{% loop groups['all'] %}{{ item }}{% endloop %}`"
+        why: "Jinja2 has no loop statement. The loop keyword is for tasks; templates use {% for %}."
+    answer: [a]
+    explanation: |
+      In Jinja2, `{{ }}` prints an expression, `{% %}` is a statement
+      (for, if) and `{# #}` is a comment. groups['all'] gives every host
+      name, and hostvars[h] gives the facts of host h. In a real template
+      you put each line on its own line inside the for block.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_templating.html
+      - https://jinja.palletsprojects.com/en/stable/templates/
+    glossary: [jinja2, ansible-magic-variable]
+
+  - id: rhce-content-002
+    difficulty: 1
+    type: single
+    question: "Which module renders `templates/motd.j2` with the variables of each host and writes the result to /etc/motd?"
+    options:
+      - id: a
+        text: "`ansible.builtin.template: { src: motd.j2, dest: /etc/motd }`"
+      - id: b
+        text: "`ansible.builtin.copy: { src: motd.j2, dest: /etc/motd }`"
+        why: "copy copies the file as it is. The {{ }} expressions would not be replaced."
+      - id: c
+        text: "`ansible.builtin.lineinfile: { path: /etc/motd, line: motd.j2 }`"
+        why: "This writes the text 'motd.j2' as a line. It does not read a template."
+      - id: d
+        text: "`ansible.builtin.debug: { msg: motd.j2, dest: /etc/motd }`"
+        why: "debug only prints messages in the output. It cannot write files."
+    answer: [a]
+    explanation: |
+      The template module renders the Jinja2 file on the control node and
+      copies the result to the managed node. In a role it finds `src` in
+      the templates/ directory. Like copy, it supports owner, mode, backup
+      and validate.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/template_module.html
+    glossary: [ansible-template-module, jinja2]
+
+  - id: rhce-content-003
+    difficulty: 2
+    type: single
+    question: "In a template, the variable `http_port` may not be defined for some hosts. They must get 80. Which expression?"
+    options:
+      - id: a
+        text: "`{{ http_port | default(80) }}`"
+      - id: b
+        text: "`{{ http_port or 80 }}`"
+        why: "Ansible stops with an undefined variable error when it tests http_port, so or never gives 80."
+      - id: c
+        text: "`{{ http_port | mandatory(80) }}`"
+        why: "mandatory makes the template fail when the variable is not defined. It does not give a value."
+      - id: d
+        text: "`{% if http_port %}80{% endif %}`"
+        why: "This fails for undefined variables and prints 80 only when the port IS set, the opposite."
+    answer: [a]
+    explanation: |
+      The `default` filter gives a value when the variable is undefined.
+      `default(80, true)` also replaces empty strings and other false
+      values. Other useful filters: upper, lower, join, int, to_nice_yaml.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_filters.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/default_filter.html
+    glossary: [ansible-filter, jinja2]
+
+  - id: rhce-content-004
+    difficulty: 1
+    type: multiple
+    question: "Which TWO ansible-vault commands are correct? (Select 2)"
+    options:
+      - id: a
+        text: "`ansible-vault create secret.yml` creates a new encrypted file and opens an editor"
+      - id: b
+        text: "`ansible-vault rekey secret.yml` changes the vault password of the file"
+      - id: c
+        text: "`ansible-vault view secret.yml` decrypts the file on disk"
+        why: "view only shows the decrypted content. The file stays encrypted. decrypt writes it in plain text."
+      - id: d
+        text: "`ansible-vault edit secret.yml` works on files that are not encrypted"
+        why: "edit opens an existing encrypted file. For a plain file use encrypt first."
+    answer: [a, b]
+    explanation: |
+      Main subcommands: create, edit, view, encrypt, decrypt, rekey and
+      encrypt_string. The editor comes from $EDITOR (vi by default).
+      Ansible Vault uses AES256. It is a feature of Ansible, not HashiCorp
+      Vault.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible-vault.html
+      - https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_encrypting_content.html
+    glossary: [ansible-vault]
+
+  - id: rhce-content-005
+    difficulty: 2
+    type: single
+    question: "A playbook uses `vars_files: [secret.yml]` and secret.yml is vault-encrypted. The password is in the file vault_pass.txt. How do you run the playbook without a prompt?"
+    options:
+      - id: a
+        text: "`ansible-playbook site.yml --vault-password-file vault_pass.txt`"
+      - id: b
+        text: "`ansible-playbook site.yml --ask-vault-pass`"
+        why: "--ask-vault-pass asks for the password at the prompt. The task says no prompt."
+      - id: c
+        text: "`ansible-playbook site.yml -e @vault_pass.txt`"
+        why: "-e @file loads variables from a file. It does not give the vault password."
+      - id: d
+        text: "`ansible-playbook site.yml` with no option; Ansible finds the file itself"
+        why: "Ansible does not look for a password file unless you give it (or set vault_password_file in ansible.cfg)."
+    answer: [a]
+    explanation: |
+      `--vault-password-file <file>` (or `vault_password_file` in
+      ansible.cfg) reads the password from the file. Protect it with mode
+      0600. If the file is executable, Ansible runs it and uses what it
+      prints. `--vault-id @vault_pass.txt` works too.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_using_encrypted_content.html
+      - https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_managing_passwords.html
+    glossary: [ansible-vault]
+
+  - id: rhce-content-006
+    difficulty: 3
+    type: single
+    question: "Only one variable, `db_password`, must be secret. The rest of group_vars/db.yml must stay readable. What fits best?"
+    options:
+      - id: a
+        text: "Paste the output of `ansible-vault encrypt_string`"
+      - id: b
+        text: "Run `ansible-vault encrypt` on group_vars/db.yml"
+        why: "This encrypts the whole file, so the other variables are no longer readable."
+      - id: c
+        text: "Write `db_password: !secret Redhat123` in the file"
+        why: "There is no !secret tag. The tag for encrypted values is !vault, with encrypted text."
+      - id: d
+        text: "Save the password with the password_hash filter"
+        why: "A hash cannot be turned back into the password, so an app that needs the real password cannot use it."
+    answer: [a]
+    explanation: |
+      `ansible-vault encrypt_string 'S3cret' --name db_password` prints a block like `db_password: !vault |` with
+      `$ANSIBLE_VAULT;1.1;AES256` and the encrypted text. The playbook needs
+      the vault password at run time. With a vault ID label
+      (`--vault-id prod@prompt`) the header shows 1.2 and the label.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_encrypting_content.html
+    glossary: [ansible-encrypt-string, ansible-vault, ansible-vault-id, ansible-group-vars]

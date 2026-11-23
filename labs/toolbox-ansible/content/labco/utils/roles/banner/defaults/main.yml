@@ -1,0 +1,3 @@
+# Text of the banner shown before the SSH login
+banner_text: "Authorized users only"
+banner_owner: "IT team"

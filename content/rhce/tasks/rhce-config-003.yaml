@@ -1,0 +1,73 @@
+id: rhce-config-003
+title: A new automation user with SSH key and sudo
+domain: config
+difficulty: 2
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+  [ -s /root/.ssh/devops_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C devops -f /root/.ssh/devops_ed25519
+task: |
+  Your team wants its own automation account. The key pair is ready on the control node:
+  `/root/.ssh/devops_ed25519` and `/root/.ssh/devops_ed25519.pub`.
+
+  Write and run the playbook `/root/ansible/devops.yml` that, on **all** managed nodes:
+
+  1. creates the user `devops` (member of the group `wheel`)
+  2. allows SSH login as `devops` with the public key `/root/.ssh/devops_ed25519.pub`
+  3. lets `devops` run any command with `sudo` **without a password**, with a file in
+     `/etc/sudoers.d/` that is checked with `visudo` before it is saved
+
+  Test: `ssh -i /root/.ssh/devops_ed25519 devops@node1 sudo -n id` shows `uid=0(root)`.
+checks:
+  - name: User devops exists on every node and is in the group wheel
+    run: |
+      for n in node1 node2 node3; do lab-node $n id -nG devops | grep -qw wheel || exit 1; done
+  - name: devops can log in with the key and use sudo without a password
+    run: |
+      for n in node1 node2 node3; do
+        out=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 -i /root/.ssh/devops_ed25519 devops@$n sudo -n id 2>/dev/null)
+        echo "$out" | grep -q 'uid=0(root)' || exit 1
+      done
+  - name: The sudoers configuration on every node is valid
+    run: |
+      for n in node1 node2 node3; do lab-node $n visudo -c >/dev/null || exit 1; done
+    guard: true
+solution: |
+  cd /root/ansible
+  cat > devops.yml <<'YAML'
+  - name: Automation user devops
+    hosts: all
+    tasks:
+      - name: User devops in wheel
+        ansible.builtin.user:
+          name: devops
+          groups: wheel
+          append: true
+      - name: SSH key for devops
+        ansible.posix.authorized_key:
+          user: devops
+          key: "{{ lookup('ansible.builtin.file', '/root/.ssh/devops_ed25519.pub') }}"
+      - name: sudo without password
+        ansible.builtin.copy:
+          dest: /etc/sudoers.d/devops
+          content: "devops ALL=(ALL) NOPASSWD: ALL\n"
+          mode: "0440"
+          validate: /usr/sbin/visudo -cf %s
+  YAML
+  ansible-playbook devops.yml
+  ssh -i /root/.ssh/devops_ed25519 devops@node1 sudo -n id
+auto_solution: |
+  cd /root/ansible
+  cat > devops.yml <<'YAML'
+  - hosts: all
+    tasks:
+      - ansible.builtin.user: { name: devops, groups: wheel, append: true }
+      - ansible.posix.authorized_key: { user: devops, key: "{{ lookup('ansible.builtin.file', '/root/.ssh/devops_ed25519.pub') }}" }
+      - ansible.builtin.copy: { dest: /etc/sudoers.d/devops, content: "devops ALL=(ALL) NOPASSWD: ALL\n", mode: "0440", validate: /usr/sbin/visudo -cf %s }
+  YAML
+  ansible-playbook devops.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/user_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/authorized_key_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/copy_module.html

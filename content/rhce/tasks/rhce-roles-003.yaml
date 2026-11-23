@@ -1,0 +1,50 @@
+id: rhce-roles-003
+title: Time synchronization with a RHEL system role
+domain: roles
+difficulty: 2
+minutes: 12
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  The control node has the **RHEL system roles** (package `rhel-system-roles`, collection
+  `redhat.rhel_system_roles`, docs in `/usr/share/doc/rhel-system-roles/`).
+
+  Write and run the playbook `/root/ansible/timesync.yml` that uses the system role
+  **timesync** on **all** managed nodes so that chrony uses the NTP server
+  `time.lab.example` with the option `iburst`, and no other servers.
+
+  (The server name does not exist in the lab; only the configuration is checked.)
+checks:
+  - name: /etc/chrony.conf on every node has only the server time.lab.example with iburst
+    run: |
+      for n in node1 node2 node3; do
+        s=$(lab-node $n "grep -E '^(server|pool) ' /etc/chrony.conf") || exit 1
+        [ "$s" = "server time.lab.example iburst" ] || exit 1
+      done
+  - name: chronyd is enabled on every node
+    run: for n in node1 node2 node3; do lab-node $n systemctl is-enabled -q chronyd || exit 1; done
+  - name: The playbook uses the timesync system role
+    run: grep -Eq 'rhel-system-roles\.timesync|rhel_system_roles\.timesync|linux-system-roles\.timesync' /root/ansible/timesync.yml
+solution: |
+  ls /usr/share/doc/rhel-system-roles/timesync/
+  cd /root/ansible
+  cat > timesync.yml <<'YAML'
+  - name: Time synchronization
+    hosts: all
+    vars:
+      timesync_ntp_servers:
+        - hostname: time.lab.example
+          iburst: true
+    roles:
+      - redhat.rhel_system_roles.timesync
+  YAML
+  ansible-playbook timesync.yml
+  ansible all -a 'grep ^server /etc/chrony.conf'
+auto_solution: |
+  cd /root/ansible
+  printf '%s\n' '- hosts: all' '  vars:' '    timesync_ntp_servers:' '      - { hostname: time.lab.example, iburst: true }' \
+    '  roles: [redhat.rhel_system_roles.timesync]' > timesync.yml
+  ansible-playbook timesync.yml >/dev/null
+docs:
+  - https://linux-system-roles.github.io/timesync/

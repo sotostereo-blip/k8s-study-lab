@@ -1,0 +1,84 @@
+id: rhce-config-001
+title: Set up the Ansible project and inventory
+domain: config
+difficulty: 1
+minutes: 10
+environment: ansible
+mock_exam: false   # it removes the project that the other tasks use
+setup: |
+  rm -rf /root/ansible
+task: |
+  On the control node, create the Ansible project directory `/root/ansible`.
+
+  1. A static inventory file `/root/ansible/inventory` with these groups:
+     - `node1` in the group `dev`, `node2` in `test`, `node3` in `prod`
+     - a group `webservers` whose only member is the group `prod` (use `children`)
+  2. A configuration file `/root/ansible/ansible.cfg` that:
+     - uses that inventory
+     - connects as the remote user `ansible`
+     - uses the roles path `/root/ansible/roles`
+     - escalates privileges with `sudo` to `root` by default, without asking for a password
+
+  From `/root/ansible`, `ansible all -m ping` must work and `ansible all -m command -a id`
+  must show `uid=0(root)`.
+checks:
+  - name: ansible.cfg in /root/ansible sets the inventory, remote user and roles path
+    run: |
+      cd /root/ansible && c=$(ansible-config dump --only-changed 2>/dev/null) &&
+      echo "$c" | grep -Eq '^DEFAULT_HOST_LIST\(.*\) = \[./root/ansible/inventory.\]' &&
+      echo "$c" | grep -Eq '^DEFAULT_REMOTE_USER\(.*\) = ansible$' &&
+      echo "$c" | grep -Eq '^DEFAULT_ROLES_PATH\(.*\) = \[./root/ansible/roles.*\]'
+  - name: Privilege escalation is on by default with sudo to root
+    run: |
+      cd /root/ansible && c=$(ansible-config dump 2>/dev/null) &&
+      echo "$c" | grep -Eq '^DEFAULT_BECOME\(.*\) = True$' &&
+      echo "$c" | grep -Eq '^DEFAULT_BECOME_METHOD\(.*\) = sudo$' &&
+      echo "$c" | grep -Eq '^DEFAULT_BECOME_USER\(.*\) = root$'
+  - name: The inventory has dev, test, prod and webservers (children prod)
+    run: |
+      cd /root/ansible && j=$(ansible-inventory --list 2>/dev/null) &&
+      echo "$j" | jq -e '(.dev.hosts == ["node1"]) and (.test.hosts == ["node2"]) and (.prod.hosts == ["node3"])
+        and (.webservers.children == ["prod"])' >/dev/null
+  - name: Ad hoc commands reach every node as root
+    run: |
+      cd /root/ansible && out=$(ansible all -m command -a id 2>&1) &&
+      [ "$(echo "$out" | grep -c 'uid=0(root)')" = 3 ]
+solution: |
+  mkdir -p /root/ansible/roles && cd /root/ansible
+  cat > inventory <<'INI'
+  [dev]
+  node1
+
+  [test]
+  node2
+
+  [prod]
+  node3
+
+  [webservers:children]
+  prod
+  INI
+  cat > ansible.cfg <<'INI'
+  [defaults]
+  inventory = /root/ansible/inventory
+  remote_user = ansible
+  roles_path = /root/ansible/roles
+  host_key_checking = False
+
+  [privilege_escalation]
+  become = True
+  become_method = sudo
+  become_user = root
+  become_ask_pass = False
+  INI
+  ansible-inventory --graph
+  ansible all -m ping
+  ansible all -m command -a id
+auto_solution: |
+  mkdir -p /root/ansible/roles && cd /root/ansible
+  printf '[dev]\nnode1\n[test]\nnode2\n[prod]\nnode3\n[webservers:children]\nprod\n' > inventory
+  printf '[defaults]\ninventory = /root/ansible/inventory\nremote_user = ansible\nroles_path = /root/ansible/roles\nhost_key_checking = False\n[privilege_escalation]\nbecome = True\nbecome_method = sudo\nbecome_user = root\nbecome_ask_pass = False\n' > ansible.cfg
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html
+  - https://docs.ansible.com/projects/ansible/latest/reference_appendices/config.html
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_privilege_escalation.html

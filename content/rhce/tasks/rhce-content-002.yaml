@@ -1,0 +1,68 @@
+id: rhce-content-002
+title: A facts report with a default value
+domain: content
+difficulty: 2
+minutes: 12
+environment: ansible
+setup: |
+  lab-ansible-base
+  lab-node node2 'mkdir -p /etc/ansible/facts.d; printf "[app]\nteam=payments\n" > /etc/ansible/facts.d/owner.fact'
+task: |
+  Write and run the playbook `/root/ansible/report.yml` for **all** managed nodes. It writes
+  `/etc/node-report.ini` with these four lines, from the facts of each node:
+
+  ```
+  [report]
+  host=<short host name>
+  cpus=<number of virtual CPUs>
+  team=<team>
+  ```
+
+  `team` comes from the **custom fact** `ansible_local.owner.app.team` (only node2 has the file
+  `/etc/ansible/facts.d/owner.fact`). On the other nodes write `team=NONE` (use a default).
+checks:
+  - name: node2 has host=node2, its CPU count and team=payments
+    run: |
+      c=$(lab-node node2 nproc) &&
+      [ "$(lab-node node2 cat /etc/node-report.ini)" = "$(printf '[report]\nhost=node2\ncpus=%s\nteam=payments' $c)" ]
+  - name: node1 and node3 have their host name, CPU count and team=NONE
+    run: |
+      for n in node1 node3; do
+        c=$(lab-node $n nproc) || exit 1
+        [ "$(lab-node $n cat /etc/node-report.ini)" = "$(printf '[report]\nhost=%s\ncpus=%s\nteam=NONE' $n $c)" ] || exit 1
+      done
+solution: |
+  cd /root/ansible
+  ansible node2 -m ansible.builtin.setup -a 'filter=ansible_local'
+  cat > report.yml <<'YAML'
+  - name: Node report
+    hosts: all
+    tasks:
+      - name: Write /etc/node-report.ini
+        ansible.builtin.copy:
+          dest: /etc/node-report.ini
+          content: |
+            [report]
+            host={{ ansible_facts['hostname'] }}
+            cpus={{ ansible_facts['processor_vcpus'] }}
+            team={{ ansible_local['owner']['app']['team'] | default('NONE') }}
+  YAML
+  ansible-playbook report.yml
+  ansible all -a 'cat /etc/node-report.ini'
+auto_solution: |
+  cd /root/ansible
+  cat > report.yml <<'YAML'
+  - hosts: all
+    tasks:
+      - ansible.builtin.copy:
+          dest: /etc/node-report.ini
+          content: |
+            [report]
+            host={{ ansible_facts['hostname'] }}
+            cpus={{ ansible_facts['processor_vcpus'] }}
+            team={{ ansible_local.owner.app.team | default('NONE') }}
+  YAML
+  ansible-playbook report.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_vars_facts.html
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_filters.html#providing-default-values

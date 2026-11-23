@@ -1,0 +1,32 @@
+#!/bin/bash
+# Helpers for task setups and checks on the CKS node (run on controlplane).
+#   lab-cks wait-apiserver       wait until the API server answers again (after a manifest change)
+#   lab-cks falco-on             enable and start Falco, wait until it watches syscalls
+#   lab-cks bench ID [ID...]     exit 0 only if every kube-bench check ID is PASS (prints the results)
+set -u
+export KUBECONFIG=/etc/kubernetes/admin.conf
+case "${1:-}" in
+  wait-apiserver)
+    sleep 5
+    for _ in $(seq 1 90); do kubectl get --raw /readyz >/dev/null 2>&1 && exit 0; sleep 2; done
+    exit 1 ;;
+  falco-on)
+    # remember the shipped rules file, so checks can tell whether it was edited
+    [ -s /var/lib/lab-falco-rules.sha ] || sha256sum /etc/falco/falco_rules.yaml | cut -c1-64 > /var/lib/lab-falco-rules.sha
+    systemctl enable --now falco >/dev/null 2>&1
+    for _ in $(seq 1 60); do
+      journalctl -u falco --no-pager 2>/dev/null | grep -q 'Opening .syscall. source' && { sleep 3; exit 0; }
+      sleep 2
+    done
+    exit 1 ;;
+  bench)
+    shift; ok=0
+    for id in "$@"; do
+      case "$id" in 1.*) t=master;; 2.*) t=etcd;; 3.*) t=controlplane;; 4.*) t=node;; 5.*) t=policies;; esac
+      s=$(kube-bench run --targets "$t" --check "$id" --json 2>/dev/null | jq -r '[.Controls[].tests[].results[] | .status] | first // "MISSING"')
+      echo "$id $s"
+      [ "$s" = PASS ] || ok=1
+    done
+    exit $ok ;;
+  *) echo "usage: lab-cks wait-apiserver | falco-on | bench ID..."; exit 2 ;;
+esac

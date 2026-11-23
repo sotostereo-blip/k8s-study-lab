@@ -1,0 +1,71 @@
+id: cks-runtime-009
+title: Write a custom Falco rule
+domain: runtime
+difficulty: 3
+minutes: 15
+environment: cks-node
+mock_exam: false   # needs the kubeadm node environment
+setup: |
+  ssh -n controlplane 'lab-cks falco-on'
+  kubectl create namespace buildbox
+  kubectl -n buildbox run builder --image=alpine:3.20 -- sleep 36000
+  kubectl -n buildbox wait --for=condition=Ready pod/builder --timeout=180s
+task: |
+  **Falco** runs on the node `controlplane` (systemd service `falco`, alerts in
+  `/var/log/falco.json`). Containers should never install software at run time.
+
+  On `controlplane` (`ssh controlplane`), add a rule to `/etc/falco/falco_rules.local.yaml`
+  (do not edit `falco_rules.yaml`):
+
+  - name: `Package manager in container`
+  - it fires when a **new process** called `apk`, `apt`, `apt-get`, `dnf` or `yum` starts
+    **inside a container**
+  - priority: `WARNING`
+  - the output contains `ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline`
+
+  Falco reloads the rules by itself when the file changes (`journalctl -u falco -f`).
+  Test it: `kubectl -n buildbox exec builder -- apk --version`.
+checks:
+  - name: The Falco rule files are valid
+    run: ssh -n controlplane 'falco -V /etc/falco/falco_rules.yaml -V /etc/falco/falco_rules.local.yaml' >/dev/null 2>&1
+    guard: true
+  - name: The rule "Package manager in container" is in falco_rules.local.yaml
+    run: |
+      ssh -n controlplane cat /etc/falco/falco_rules.local.yaml | grep -Eq '^- rule: *"?Package manager in container"? *$'
+  - name: Running apk in the Pod builder makes Falco raise the alert with priority Warning
+    run: |
+      kubectl -n buildbox exec builder -- apk --version >/dev/null 2>&1
+      for i in $(seq 8); do
+        ssh -n controlplane cat /var/log/falco.json | jq -e 'select(.rule=="Package manager in container" and .priority=="Warning"
+          and .output_fields."k8s.pod.name"=="builder" and (.output | test("ns=buildbox pod=builder cmd=apk")))' >/dev/null && exit 0
+        sleep 2
+      done; exit 1
+  - name: falco_rules.yaml was not changed and Falco is running
+    run: ssh -n controlplane 'systemctl is-active -q falco && [ "$(sha256sum /etc/falco/falco_rules.yaml | cut -c1-64)" = "$(cat /var/lib/lab-falco-rules.sha)" ]'
+    guard: true
+solution: |
+  ssh controlplane
+  cat >> /etc/falco/falco_rules.local.yaml <<'YAML'
+  - rule: Package manager in container
+    desc: A package manager was started inside a container
+    condition: >
+      spawned_process and container
+      and proc.name in (apk, apt, apt-get, dnf, yum)
+    output: Package manager in container (ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline)
+    priority: WARNING
+  YAML
+  falco -V /etc/falco/falco_rules.yaml -V /etc/falco/falco_rules.local.yaml
+  journalctl -u falco --no-pager | tail -3        # the rules were reloaded
+  exit
+  kubectl -n buildbox exec builder -- apk --version
+  ssh controlplane 'grep "Package manager" /var/log/falco.json | tail -1'
+auto_solution: |
+  ssh -n controlplane 'printf "%s\n" "- rule: Package manager in container" "  desc: A package manager was started inside a container" \
+    "  condition: spawned_process and container and proc.name in (apk, apt, apt-get, dnf, yum)" \
+    "  output: Package manager in container (ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline)" "  priority: WARNING" \
+    >> /etc/falco/falco_rules.local.yaml'
+  sleep 10
+docs:
+  - https://falco.org/docs/concepts/rules/basic-elements/
+  - https://falco.org/docs/reference/rules/default-macros/
+  - https://falco.org/docs/reference/rules/supported-fields/

@@ -1,0 +1,63 @@
+id: cks-runtime-010
+title: Change the output of a Falco rule
+domain: runtime
+difficulty: 2
+minutes: 12
+environment: cks-node
+mock_exam: false   # needs the kubeadm node environment
+setup: |
+  ssh -n controlplane 'lab-cks falco-on'
+  kubectl create namespace vault-ops
+  kubectl -n vault-ops run reader --image=busybox:1.36 -- sleep 36000
+  kubectl -n vault-ops wait --for=condition=Ready pod/reader --timeout=180s
+task: |
+  **Falco** runs on the node `controlplane` (systemd service `falco`, alerts in
+  `/var/log/falco.json`). The default rule `Read sensitive file untrusted` is too noisy
+  for your team's alert parser.
+
+  Change that rule **without editing** `/etc/falco/falco_rules.yaml` (it is replaced when
+  Falco is upgraded). Put your change in `/etc/falco/falco_rules.local.yaml`:
+
+  - the output starts with exactly: `sensitive-read file=%fd.name pod=%k8s.pod.name ns=%k8s.ns.name`
+  - the priority is `CRITICAL`
+  - the condition of the rule stays the same
+
+  Test it: `kubectl -n vault-ops exec reader -- cat /etc/shadow`.
+checks:
+  - name: The Falco rule files are valid
+    run: ssh -n controlplane 'falco -V /etc/falco/falco_rules.yaml -V /etc/falco/falco_rules.local.yaml' >/dev/null 2>&1
+    guard: true
+  - name: Reading /etc/shadow in the Pod reader gives the new output with priority Critical
+    run: |
+      kubectl -n vault-ops exec reader -- cat /etc/shadow >/dev/null 2>&1
+      for i in $(seq 8); do
+        ssh -n controlplane cat /var/log/falco.json | jq -e 'select(.rule=="Read sensitive file untrusted" and .priority=="Critical"
+          and (.output | test("sensitive-read file=/etc/shadow pod=reader ns=vault-ops")))' >/dev/null && exit 0
+        sleep 2
+      done; exit 1
+  - name: falco_rules.yaml was not changed and Falco is running
+    run: ssh -n controlplane 'systemctl is-active -q falco && [ "$(sha256sum /etc/falco/falco_rules.yaml | cut -c1-64)" = "$(cat /var/lib/lab-falco-rules.sha)" ]'
+    guard: true
+solution: |
+  ssh controlplane
+  grep -n -A12 'rule: Read sensitive file untrusted' /etc/falco/falco_rules.yaml   # the original
+  cat >> /etc/falco/falco_rules.local.yaml <<'YAML'
+  - rule: Read sensitive file untrusted
+    output: sensitive-read file=%fd.name pod=%k8s.pod.name ns=%k8s.ns.name user=%user.name cmd=%proc.cmdline
+    priority: CRITICAL
+    override:
+      output: replace
+      priority: replace
+  YAML
+  falco -V /etc/falco/falco_rules.yaml -V /etc/falco/falco_rules.local.yaml
+  exit
+  kubectl -n vault-ops exec reader -- cat /etc/shadow
+  ssh controlplane 'tail -1 /var/log/falco.json | jq -r .output'
+auto_solution: |
+  ssh -n controlplane 'printf "%s\n" "- rule: Read sensitive file untrusted" \
+    "  output: sensitive-read file=%fd.name pod=%k8s.pod.name ns=%k8s.ns.name cmd=%proc.cmdline" "  priority: CRITICAL" \
+    "  override:" "    output: replace" "    priority: replace" >> /etc/falco/falco_rules.local.yaml'
+  sleep 10
+docs:
+  - https://falco.org/docs/concepts/rules/overriding/
+  - https://falco.org/docs/concepts/outputs/

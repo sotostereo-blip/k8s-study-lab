@@ -1,0 +1,433 @@
+domain: playbooks
+questions:
+  - id: rhce-playbooks-001
+    difficulty: 1
+    type: single
+    question: "Which command checks a playbook for YAML and syntax errors without connecting to any host?"
+    options:
+      - id: a
+        text: "`ansible-playbook --syntax-check site.yml`"
+      - id: b
+        text: "`ansible-playbook -C site.yml`"
+        why: "-C (check mode) connects to the hosts and simulates the tasks. It is not only a syntax check."
+      - id: c
+        text: "`ansible-playbook --list-hosts site.yml`"
+        why: "This lists the target hosts of each play. It is not the option made for checking syntax."
+      - id: d
+        text: "`ansible-doc site.yml`"
+        why: "ansible-doc shows module documentation. It does not read playbooks."
+    answer: [a]
+    explanation: |
+      `--syntax-check` parses the playbook and the files it imports and
+      stops. It does not run tasks. It is a good first step after you edit
+      a playbook. With ansible-navigator: `ansible-navigator run site.yml
+      --syntax-check -m stdout`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible-playbook.html
+    glossary: [ansible-playbook]
+
+  - id: rhce-playbooks-002
+    difficulty: 1
+    type: single
+    question: "A playbook has plays for all hosts. You want to run it only on the host node2 this time. Which option do you add?"
+    options:
+      - id: a
+        text: "`--limit node2`"
+      - id: b
+        text: "`--tags node2`"
+        why: "--tags selects tasks by their tags, not hosts."
+      - id: c
+        text: "`-e hosts=node2`"
+        why: "This only sets a variable called hosts. The plays still use their own hosts: line."
+      - id: d
+        text: "`--start-at-task node2`"
+        why: "--start-at-task skips tasks until a task with that name. It does not select hosts."
+    answer: [a]
+    explanation: |
+      `--limit` (or `-l`) takes a host pattern and keeps only the matching
+      hosts of each play. Examples: `--limit node2`, `--limit 'web:!web03'`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible-playbook.html
+      - https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_patterns.html
+    glossary: [ansible-host-pattern, ansible-playbook]
+
+  - id: rhce-playbooks-003
+    difficulty: 2
+    type: single
+    question: |
+      Three tasks change the file /etc/httpd/conf/httpd.conf and each one has
+      `notify: restart httpd`. All three report changed. How many times does the
+      handler `restart httpd` run, and when?
+    options:
+      - id: a
+        text: "Once, after all the tasks of the play section"
+      - id: b
+        text: "Three times, right after each task"
+        why: "Handlers do not run right after the task. A handler notified many times runs only once."
+      - id: c
+        text: "Once, right after the first task that notified it"
+        why: "Handlers wait until the end of the section unless you use meta: flush_handlers."
+      - id: d
+        text: "Never, because a handler needs `when: changed`"
+        why: "No condition is needed. A changed result plus notify is enough."
+    answer: [a]
+    explanation: |
+      Notified handlers run once, after the tasks of the play section
+      (pre_tasks, roles/tasks, post_tasks). They run in the order they are
+      written in the handlers section, not in the order they were notified.
+      To run them earlier, add a task `ansible.builtin.meta: flush_handlers`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html
+    glossary: [ansible-handler]
+
+  - id: rhce-playbooks-004
+    difficulty: 2
+    type: single
+    question: "A task notifies a handler and reports changed. A later task in the same play fails on that host. What happens to the handler on that host by default?"
+    options:
+      - id: a
+        text: "It does not run, unless handlers are forced"
+      - id: b
+        text: "It runs anyway, because it was already notified"
+        why: "By default a failed host stops, and its notified handlers are lost."
+      - id: c
+        text: "It runs on the next playbook run"
+        why: "Ansible does not remember notifications between runs."
+      - id: d
+        text: "It runs, but only in check mode"
+        why: "Check mode has nothing to do with this. The handler simply does not run."
+    answer: [a]
+    explanation: |
+      When a host fails, Ansible stops working on that host and the notified
+      handlers do not run there. This can leave a changed config without a
+      restart. `--force-handlers` (or `force_handlers: true` in the play or in
+      ansible.cfg) runs notified handlers even after a failure.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html
+    glossary: [ansible-handler]
+
+  - id: rhce-playbooks-005
+    difficulty: 1
+    type: single
+    question: |
+      Look at this task:
+
+      ```yaml
+      - name: Install packages
+        ansible.builtin.dnf:
+          name: "{{ item }}"
+          state: present
+        loop:
+          - httpd
+          - mod_ssl
+      ```
+
+      What does `item` contain?
+    options:
+      - id: a
+        text: "One element of the list on each pass: first httpd, then mod_ssl"
+      - id: b
+        text: "The whole list [httpd, mod_ssl]"
+        why: "loop runs the task once per element. Each pass gets one element in item."
+      - id: c
+        text: "The result of the previous task"
+        why: "That is a registered variable. item is the current loop element."
+      - id: d
+        text: "Nothing, because item must be defined in vars"
+        why: "item is set by the loop keyword. You do not define it."
+    answer: [a]
+    explanation: |
+      `loop` repeats the task for each element and puts it in `item`. Use
+      `loop_control: loop_var: pkg` to rename it (useful in nested loops).
+      For dnf you can also give the list directly to `name:`, which is
+      faster because it is one transaction.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_loops.html
+    glossary: [ansible-loop, lx-dnf]
+
+  - id: rhce-playbooks-006
+    difficulty: 2
+    type: single
+    question: "You want a task to run only on hosts where the OS is Red Hat Enterprise Linux. Which `when` line is correct?"
+    options:
+      - id: a
+        text: "`when: ansible_facts['distribution'] == 'RedHat'`"
+      - id: b
+        text: "`when: \"{{ ansible_facts['distribution'] }} == RedHat\"`"
+        why: "when is already a Jinja2 expression. Do not use {{ }} in it, and the string RedHat needs quotes."
+      - id: c
+        text: "`when: ansible_facts['os'] = 'RedHat'`"
+        why: "= is assignment, not a test (use ==), and the fact is called distribution."
+      - id: d
+        text: "`when: inventory_hostname == 'RedHat'`"
+        why: "inventory_hostname is the host name in the inventory, not the OS."
+    answer: [a]
+    explanation: |
+      `when` takes a raw Jinja2 expression, so you write variables without
+      braces. The fact `ansible_facts['distribution']` is 'RedHat' on RHEL
+      (and 'AlmaLinux' on AlmaLinux). A list of conditions under `when`
+      means all of them must be true.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_conditionals.html
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_vars_facts.html
+    glossary: [ansible-fact, jinja2]
+
+  - id: rhce-playbooks-007
+    difficulty: 2
+    type: single
+    question: |
+      A task runs a command and saves the result:
+
+      ```yaml
+      - name: Check the SELinux mode
+        ansible.builtin.command: getenforce
+        register: se_mode
+      ```
+
+      Which expression gives the text that the command printed?
+    options:
+      - id: a
+        text: "`se_mode.stdout`"
+      - id: b
+        text: "`se_mode.rc`"
+        why: "rc is the return code (a number), not the printed text."
+      - id: c
+        text: "`se_mode.msg`"
+        why: "msg holds a message from the module, often on errors. The command output is in stdout."
+      - id: d
+        text: "`ansible_facts['se_mode']`"
+        why: "register does not create a fact. The variable is se_mode itself."
+    answer: [a]
+    explanation: |
+      A registered variable of the command module has `stdout`,
+      `stdout_lines`, `stderr`, `rc`, `changed` and `failed`. With a loop,
+      the results of every pass are in `se_mode.results`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_variables.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/command_module.html
+    glossary: [ansible-register, lx-selinux]
+
+  - id: rhce-playbooks-008
+    difficulty: 2
+    type: single
+    question: "A task `ansible.builtin.command: getenforce` only reads information, but it reports changed on every run. How do you make it report ok?"
+    options:
+      - id: a
+        text: "Add `changed_when: false`"
+      - id: b
+        text: "Add `ignore_errors: true`"
+        why: "ignore_errors only continues after a failure. The task would still report changed."
+      - id: c
+        text: "Add `failed_when: false`"
+        why: "This only stops the task from failing. It does not change the changed status."
+      - id: d
+        text: "Use `ansible.builtin.shell` instead of command"
+        why: "shell also reports changed every time, because Ansible cannot know what the command did."
+    answer: [a]
+    explanation: |
+      command and shell always report changed, because Ansible does not
+      know what the command does. `changed_when: false` (or a condition, for
+      example on stdout) gives the right status, so the play stays
+      idempotent and does not notify handlers by mistake.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html
+    glossary: [ansible-idempotent, ansible-handler]
+
+  - id: rhce-playbooks-009
+    difficulty: 2
+    type: single
+    question: |
+      What happens when the first task in `block` fails?
+
+      ```yaml
+      - block:
+          - name: Install the new version
+            ansible.builtin.dnf: { name: myapp-2.0, state: present }
+        rescue:
+          - name: Install the old version
+            ansible.builtin.dnf: { name: myapp-1.0, state: present }
+        always:
+          - name: Write a log line
+            ansible.builtin.lineinfile: { path: /var/log/deploy.log, line: "deploy tried", create: true }
+      ```
+    options:
+      - id: a
+        text: "The rescue task runs, then the always task runs"
+      - id: b
+        text: "The play stops; rescue and always run only with --force-handlers"
+        why: "rescue and always do not need any option. They are the normal way to handle errors."
+      - id: c
+        text: "Only the always task runs"
+        why: "always runs, but rescue runs first because a task in the block failed."
+      - id: d
+        text: "The rescue task runs, and always is skipped because there was an error"
+        why: "always runs in every case, with or without errors."
+    answer: [a]
+    explanation: |
+      block/rescue/always works like try/catch/finally. If a task in block
+      fails, the rescue tasks run. The always tasks run in every case. If
+      rescue succeeds, the host is not counted as failed.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html
+    glossary: [ansible-block, lx-dnf]
+
+  - id: rhce-playbooks-010
+    difficulty: 2
+    type: single
+    question: "The same variable `http_port` is set in four places. Which value wins?"
+    options:
+      - id: a
+        text: "`-e http_port=8080` on the command line"
+      - id: b
+        text: "`http_port: 80` in the role's defaults/main.yml"
+        why: "Role defaults have the lowest precedence of all. Every other place replaces them."
+      - id: c
+        text: "`http_port: 8000` in group_vars/all.yml"
+        why: "Inventory group variables are low in the order. Play vars and extra vars are stronger."
+      - id: d
+        text: "`http_port: 8081` in the play's vars:"
+        why: "Play vars are stronger than inventory vars, but extra vars are stronger than everything."
+    answer: [a]
+    explanation: |
+      Extra vars (`-e` / `--extra-vars`) always have the highest
+      precedence. Role defaults always have the lowest. In between, in
+      short: inventory group vars < inventory host vars < play vars < role
+      vars (vars/main.yml) < task vars < set_fact and registered variables.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_variables.html
+    glossary: [ansible-variable-precedence, ansible-role-defaults, ansible-group-vars]
+
+  - id: rhce-playbooks-011
+    difficulty: 2
+    type: single
+    question: "In a play for the group web, a task needs the IPv4 address of the host db1. Facts were gathered for db1 in an earlier play. Which expression works?"
+    options:
+      - id: a
+        text: "`hostvars['db1']['ansible_facts']['default_ipv4']['address']`"
+      - id: b
+        text: "`ansible_facts['db1']['default_ipv4']['address']`"
+        why: "ansible_facts holds the facts of the current host only. Other hosts are in hostvars."
+      - id: c
+        text: "`groups['db1']['ipv4']`"
+        why: "groups maps group names to lists of host names. It does not hold facts."
+      - id: d
+        text: "`inventory_hostname['db1']`"
+        why: "inventory_hostname is a string with the current host's name."
+    answer: [a]
+    explanation: |
+      `hostvars` is a magic variable with the variables and facts of every
+      host. Facts of another host are there only if they were gathered in
+      this run (or come from a fact cache). `groups['web']` is the list of
+      hosts in web, and `group_names` lists the groups of the current host.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/reference_appendices/special_variables.html
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_vars_facts.html
+    glossary: [ansible-magic-variable, ansible-fact]
+
+  - id: rhce-playbooks-012
+    difficulty: 1
+    type: single
+    question: "A play does not use any facts. Which line makes it faster by skipping the setup step at the start?"
+    options:
+      - id: a
+        text: "`gather_facts: false`"
+      - id: b
+        text: "`become: false`"
+        why: "This turns off privilege escalation. Facts are still gathered."
+      - id: c
+        text: "`check_mode: true`"
+        why: "This makes the tasks a dry run. Facts are still gathered."
+      - id: d
+        text: "`strategy: free`"
+        why: "The free strategy lets hosts run at their own speed. Facts are still gathered."
+    answer: [a]
+    explanation: |
+      By default each play starts with the "Gathering Facts" task (the setup
+      module). `gather_facts: false` skips it. You can still gather facts
+      later with a task that uses `ansible.builtin.setup`.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_vars_facts.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/setup_module.html
+    glossary: [ansible-fact]
+
+  - id: rhce-playbooks-013
+    difficulty: 2
+    type: multiple
+    question: "You run `ansible-playbook -C --diff site.yml`. Which TWO statements are true? (Select 2)"
+    options:
+      - id: a
+        text: "Modules that support check mode report what they would change, but change nothing"
+      - id: b
+        text: "For files and templates, --diff shows the lines that would change"
+      - id: c
+        text: "command and shell tasks run normally, because they cannot be simulated"
+        why: "In check mode command and shell tasks are skipped, unless you set check_mode: false on the task."
+      - id: d
+        text: "Handlers run, so services are restarted"
+        why: "In check mode nothing is really changed, so no service is restarted."
+    answer: [a, b]
+    explanation: |
+      `-C` / `--check` is a dry run. Modules that support it predict the
+      result. command and shell are skipped. `--diff` shows before/after
+      lines. A task with `check_mode: false` always runs for real, even in
+      check mode.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html
+    glossary: [ansible-check-mode]
+
+  - id: rhce-playbooks-014
+    difficulty: 2
+    type: single
+    question: "Some tasks have `tags: [packages]`. Which command runs only those tasks?"
+    options:
+      - id: a
+        text: "`ansible-playbook site.yml --tags packages`"
+      - id: b
+        text: "`ansible-playbook site.yml --skip-tags packages`"
+        why: "--skip-tags runs every task except the tagged ones. It is the opposite."
+      - id: c
+        text: "`ansible-playbook site.yml --limit packages`"
+        why: "--limit selects hosts, not tasks."
+      - id: d
+        text: "`ansible-playbook site.yml -e tags=packages`"
+        why: "This only sets a variable called tags. It does not filter tasks."
+    answer: [a]
+    explanation: |
+      `--tags` runs only the tasks with those tags (plus tasks tagged
+      `always`). `--skip-tags` skips them. `--list-tags` shows all tags in
+      the playbook. A task tagged `never` runs only when you ask for it
+      with --tags.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_tags.html
+    glossary: [ansible-playbook]
+
+  - id: rhce-playbooks-015
+    difficulty: 3
+    type: single
+    question: |
+      A task must fail only when the output of a script contains the word ERROR,
+      even if the script exits with return code 0. What do you add to the task
+      (the result is registered as `out`)?
+    options:
+      - id: a
+        text: "`failed_when: \"'ERROR' in out.stdout\"`"
+      - id: b
+        text: "`changed_when: \"'ERROR' in out.stdout\"`"
+        why: "changed_when only sets the changed status. The task would not fail."
+      - id: c
+        text: "`ignore_errors: \"'ERROR' in out.stdout\"`"
+        why: "ignore_errors takes true or false to continue after a failure. It does not make a task fail."
+      - id: d
+        text: "`when: \"'ERROR' not in out.stdout\"`"
+        why: "when decides if the task runs. It is checked before the task, so out does not exist yet."
+    answer: [a]
+    explanation: |
+      `failed_when` replaces the normal failure rule of the module with
+      your condition. The registered variable can be used in it, because
+      the condition is checked after the task ran. Here a return code that
+      is not 0 no longer counts as a failure on its own; add
+      `or out.rc != 0` if you want both rules.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html
+    glossary: [ansible-register]

@@ -1,0 +1,76 @@
+id: rhce-roles-001
+title: Create a role with a template and defaults
+domain: roles
+difficulty: 2
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  Create the role `motd` in `/root/ansible/roles/motd` (for example with `ansible-galaxy role init`):
+
+  - `defaults/main.yml` sets the variable `system_owner: ops@example.com`
+  - the template `templates/motd.j2` writes `/etc/motd` with exactly these two lines:
+    ```
+    Welcome to <the short host name>
+    Owner: <system_owner>
+    ```
+  - `tasks/main.yml` deploys the template to `/etc/motd`, owner `root`, mode `0644`
+
+  Then write and run the playbook `/root/ansible/motd.yml` that applies the role to **all**
+  nodes, and sets `system_owner` to `web-team@example.com` for the group `prod` only
+  (use `group_vars`).
+checks:
+  - name: The role has defaults/main.yml with system_owner and templates/motd.j2
+    run: |
+      r=/root/ansible/roles/motd; grep -Eq '^system_owner: *"?ops@example.com"?' $r/defaults/main.yml &&
+      [ -f $r/templates/motd.j2 ] && [ -f $r/tasks/main.yml ]
+  - name: /etc/motd on node1 and node2 shows the host name and ops@example.com
+    run: |
+      for n in node1 node2; do
+        [ "$(lab-node $n cat /etc/motd)" = "$(printf 'Welcome to %s\nOwner: ops@example.com' $n)" ] || exit 1
+      done
+  - name: /etc/motd on node3 shows web-team@example.com (group_vars for prod)
+    run: '[ "$(lab-node node3 cat /etc/motd)" = "$(printf "Welcome to node3\nOwner: web-team@example.com")" ] && grep -rqs web-team@example.com /root/ansible/group_vars/prod*'
+  - name: /etc/motd has owner root and mode 0644
+    run: for n in node1 node2 node3; do [ "$(lab-node $n stat -c %U:%a /etc/motd)" = root:644 ] || exit 1; done
+    guard: true
+solution: |
+  cd /root/ansible
+  ansible-galaxy role init --init-path roles motd
+  echo 'system_owner: ops@example.com' > roles/motd/defaults/main.yml
+  cat > roles/motd/templates/motd.j2 <<'J2'
+  Welcome to {{ ansible_facts['hostname'] }}
+  Owner: {{ system_owner }}
+  J2
+  cat > roles/motd/tasks/main.yml <<'YAML'
+  - name: Message of the day
+    ansible.builtin.template:
+      src: motd.j2
+      dest: /etc/motd
+      owner: root
+      mode: "0644"
+  YAML
+  mkdir -p group_vars
+  echo 'system_owner: web-team@example.com' > group_vars/prod.yml
+  cat > motd.yml <<'YAML'
+  - name: Message of the day
+    hosts: all
+    roles:
+      - motd
+  YAML
+  ansible-playbook motd.yml
+  ansible all -a 'cat /etc/motd'
+auto_solution: |
+  cd /root/ansible
+  ansible-galaxy role init --init-path roles motd >/dev/null
+  echo 'system_owner: ops@example.com' > roles/motd/defaults/main.yml
+  printf '%s\n' "Welcome to {{ ansible_facts['hostname'] }}" 'Owner: {{ system_owner }}' > roles/motd/templates/motd.j2
+  printf '%s\n' '- ansible.builtin.template: { src: motd.j2, dest: /etc/motd, owner: root, mode: "0644" }' > roles/motd/tasks/main.yml
+  mkdir -p group_vars && echo 'system_owner: web-team@example.com' > group_vars/prod.yml
+  printf '%s\n' '- hosts: all' '  roles: [motd]' > motd.yml
+  ansible-playbook motd.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/template_module.html
+  - https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html#organizing-host-and-group-variables

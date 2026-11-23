@@ -1,0 +1,2 @@
+# The time zone to set, a name from /usr/share/zoneinfo
+timezone_name: UTC

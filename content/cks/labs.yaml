@@ -1,8 +1,8 @@
 # CKS - Certified Kubernetes Security Specialist (Kubernetes v1.37 curriculum).
 # Domains and weights from the Linux Foundation CKS page (checked 2026-11).
-# Topics that need kernel features of a real node (AppArmor profiles, Falco, kube-bench on
-# kubeadm files) cannot run in k3s inside Docker Desktop; they are covered by the docs links
-# in related tasks instead.
+# Tasks that need a real node (kube-bench on kubeadm files, static Pod flags, kubelet config, Falco)
+# use the `cks-node` environment: a kubeadm control plane in a container. AppArmor profiles cannot
+# be loaded there (the Docker Desktop kernel has no AppArmor), so AppArmor is not part of these labs.
 id: cks
 name: Certified Kubernetes Security Specialist
 exam_minutes: 120
@@ -16,6 +16,15 @@ domains:
   - { id: runtime, name: "Monitoring, Logging and Runtime Security", weight: 20 }
 environments:
   secure-node: { name: "1 node with API audit logging", nodes: 1 }
+  cks-node:
+    name: "kubeadm node v1.36 with kube-bench and Falco"
+    label: "kubeadm node"
+    nodes: 1
+    tools: "kubectl is ready (alias `k`) · `ssh controlplane` (kube-bench, falco, crictl)"
+    ready: >-
+      ssh -o ConnectTimeout=3 -n controlplane 'kubectl get --raw /readyz' >/dev/null 2>&1
+      && kubectl get node controlplane --no-headers 2>/dev/null | grep -qw Ready
+    ready_timeout: 480
 mock_environment: secure-node
 # Real exam rules (Linux Foundation "Resources Allowed", checked 2026-11). Shown in the mock exam.
 exam_rules:

@@ -1,0 +1,62 @@
+id: rhce-admin-003
+title: Archive a directory and fetch it
+domain: admin
+difficulty: 2
+minutes: 12
+environment: ansible
+setup: |
+  lab-ansible-base
+  rm -rf /root/backups
+task: |
+  Write and run the playbook `/root/ansible/backup-ssh.yml` for the group `dev`:
+
+  1. Create a gzip-compressed tar archive `/backup/ssh-config.tar.gz` on the node with the
+     directory `/etc/ssh` (create `/backup` first, mode `0700`).
+  2. Copy the archive to the control node as `/root/backups/node1-ssh-config.tar.gz`
+     (exactly this path, not a tree of directories).
+checks:
+  - name: /backup on node1 has mode 0700 and the archive has etc/ssh/sshd_config
+    run: |
+      [ "$(lab-node node1 stat -c %a /backup)" = 700 ] &&
+      lab-node node1 tar -tzf /backup/ssh-config.tar.gz | grep -Eq '(^|/)ssh/sshd_config$'
+  - name: /root/backups/node1-ssh-config.tar.gz on the control node is the same archive
+    run: |
+      f=/root/backups/node1-ssh-config.tar.gz; [ -f $f ] &&
+      [ "$(sha256sum < $f | cut -c1-64)" = "$(lab-node node1 'sha256sum < /backup/ssh-config.tar.gz' | cut -c1-64)" ]
+solution: |
+  cd /root/ansible
+  cat > backup-ssh.yml <<'YAML'
+  - name: Back up the SSH configuration
+    hosts: dev
+    tasks:
+      - name: Backup directory
+        ansible.builtin.file:
+          path: /backup
+          state: directory
+          mode: "0700"
+      - name: Archive /etc/ssh
+        community.general.archive:
+          path: /etc/ssh
+          dest: /backup/ssh-config.tar.gz
+          format: gz
+      - name: Copy it to the control node
+        ansible.builtin.fetch:
+          src: /backup/ssh-config.tar.gz
+          dest: /root/backups/{{ inventory_hostname }}-ssh-config.tar.gz
+          flat: true
+  YAML
+  ansible-playbook backup-ssh.yml
+  ls -l /root/backups/
+auto_solution: |
+  cd /root/ansible
+  cat > backup-ssh.yml <<'YAML'
+  - hosts: dev
+    tasks:
+      - ansible.builtin.file: { path: /backup, state: directory, mode: "0700" }
+      - community.general.archive: { path: /etc/ssh, dest: /backup/ssh-config.tar.gz, format: gz }
+      - ansible.builtin.fetch: { src: /backup/ssh-config.tar.gz, dest: "/root/backups/{{ inventory_hostname }}-ssh-config.tar.gz", flat: true }
+  YAML
+  ansible-playbook backup-ssh.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/collections/community/general/archive_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/fetch_module.html

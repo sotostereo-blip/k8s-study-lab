@@ -1,0 +1,57 @@
+id: cks-runtime-008
+title: Find the Pod that Falco reports
+domain: runtime
+difficulty: 2
+minutes: 10
+environment: cks-node
+mock_exam: false   # needs the kubeadm node environment
+setup: |
+  ssh -n controlplane 'lab-cks falco-on'
+  kubectl create namespace depot
+  for d in inventory pricing shipping; do
+    if [ $d = pricing ]; then cmd='while true; do cat /etc/shadow >/dev/null; sleep 5; done'
+    else cmd='while true; do date >/dev/null; sleep 5; done'; fi
+    kubectl -n depot create deployment $d --image=busybox:1.36 -- sh -c "$cmd"
+  done
+  kubectl -n depot rollout status deployment inventory pricing shipping --timeout=180s 2>/dev/null ||
+    for d in inventory pricing shipping; do kubectl -n depot rollout status deployment $d --timeout=180s; done
+task: |
+  **Falco** runs on the node `controlplane` as a systemd service. Its alerts are in the
+  journal (`journalctl -u falco`) and, one JSON object per line, in `/var/log/falco.json`.
+
+  One of the Deployments in the namespace `depot` (`inventory`, `pricing`, `shipping`)
+  keeps reading a sensitive file.
+
+  1. Use the Falco alerts to find the Deployment.
+  2. Write only its name into the file `/opt/falco/incident.txt` on `controlplane`.
+  3. Scale that Deployment to **0** replicas. Do not change the other two.
+checks:
+  - name: /opt/falco/incident.txt on controlplane names the right Deployment
+    run: '[ "$(ssh -n controlplane cat /opt/falco/incident.txt 2>/dev/null | tr -d "[:space:]")" = pricing ]'
+  - name: The Deployment that reads the sensitive file has 0 replicas
+    run: '[ "$(kubectl -n depot get deploy pricing -o jsonpath={.spec.replicas})" = 0 ]'
+  - name: inventory and shipping still have 1 ready replica each
+    run: |
+      for d in inventory shipping; do
+        [ "$(kubectl -n depot get deploy $d -o jsonpath={.status.readyReplicas})" = 1 ] || exit 1
+      done
+    guard: true
+solution: |
+  ssh controlplane
+  journalctl -u falco --no-pager | grep -i sensitive | tail -3
+  # or: the fields of the last alerts
+  jq -r '.output_fields | [."k8s.ns.name", ."k8s.pod.name", ."fd.name"] | @tsv' /var/log/falco.json | sort | uniq -c
+  # pricing-xxxxx-yyyyy reads /etc/shadow: the Pod belongs to the Deployment pricing
+  mkdir -p /opt/falco
+  echo pricing > /opt/falco/incident.txt
+  exit
+  kubectl -n depot scale deployment pricing --replicas=0
+auto_solution: |
+  pod=$(ssh -n controlplane cat /var/log/falco.json | jq -r 'select(.output_fields."k8s.ns.name"=="depot" and .output_fields."fd.name"=="/etc/shadow") | .output_fields."k8s.pod.name"' | tail -1)
+  d=$(kubectl -n depot get pod "$pod" -o jsonpath='{.metadata.labels.app}')
+  ssh -n controlplane "mkdir -p /opt/falco && echo $d > /opt/falco/incident.txt"
+  kubectl -n depot scale deployment "$d" --replicas=0
+docs:
+  - https://falco.org/docs/concepts/outputs/
+  - https://falco.org/docs/reference/rules/default-rules/
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#scaling-a-deployment

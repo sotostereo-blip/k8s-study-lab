@@ -1,0 +1,14 @@
+# Falco on the node with the modern eBPF probe (no kernel module needed).
+# Alerts go to the journal (`journalctl -u falco`) and, as JSON, to /var/log/falco.json.
+[Unit]
+Description=Falco runtime security
+After=containerd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/falco -o engine.kind=modern_ebpf -o json_output=true -o file_output.enabled=true -o file_output.filename=/var/log/falco.json
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

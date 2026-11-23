@@ -1,0 +1,58 @@
+id: rhce-playbooks-001
+title: Packages for each group
+domain: playbooks
+difficulty: 1
+minutes: 10
+environment: ansible
+setup: |
+  lab-ansible-base
+  lab-node node3 'dnf -y -q install telnet >/dev/null 2>&1'
+task: |
+  The Ansible project is in `/root/ansible`. Write and run the playbook
+  `/root/ansible/packages.yml` with two plays:
+
+  1. On the hosts of the groups `dev` **and** `test`: the packages `tree` and `tmux` are installed.
+  2. On the hosts of the group `prod`: the package `telnet` is **not** installed.
+
+  The managed nodes have the AlmaLinux 9 repositories (BaseOS and AppStream).
+checks:
+  - name: tree and tmux are installed on node1 and node2
+    run: for n in node1 node2; do lab-node $n rpm -q tree tmux >/dev/null || exit 1; done
+  - name: telnet is not installed on node3
+    run: '! lab-node node3 rpm -q telnet >/dev/null'
+  - name: /root/ansible/packages.yml exists and passes --syntax-check
+    run: cd /root/ansible && ansible-playbook --syntax-check packages.yml >/dev/null 2>&1
+solution: |
+  cd /root/ansible
+  cat > packages.yml <<'YAML'
+  - name: Tools for dev and test
+    hosts: dev,test
+    tasks:
+      - name: Install tree and tmux
+        ansible.builtin.dnf:
+          name: [tree, tmux]
+          state: present
+
+  - name: No telnet in prod
+    hosts: prod
+    tasks:
+      - name: Remove telnet
+        ansible.builtin.dnf:
+          name: telnet
+          state: absent
+  YAML
+  ansible-playbook packages.yml
+auto_solution: |
+  cd /root/ansible
+  cat > packages.yml <<'YAML'
+  - hosts: dev,test
+    tasks:
+      - ansible.builtin.dnf: { name: [tree, tmux], state: present }
+  - hosts: prod
+    tasks:
+      - ansible.builtin.dnf: { name: telnet, state: absent }
+  YAML
+  ansible-playbook packages.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/dnf_module.html
+  - https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_patterns.html

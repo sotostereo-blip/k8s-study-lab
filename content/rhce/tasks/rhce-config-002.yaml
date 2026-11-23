@@ -1,0 +1,55 @@
+id: rhce-config-002
+title: A shell script with ad hoc commands
+domain: config
+difficulty: 1
+minutes: 10
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  The Ansible project is in `/root/ansible` (ansible.cfg and inventory are ready).
+
+  Write a shell script `/root/ansible/adhoc.sh` that uses **only Ansible ad hoc commands**
+  (no playbook) to do this on **all** managed nodes:
+
+  1. Create the directory `/srv/shared`, owned by the group `wheel`, mode `2775`.
+  2. Create the file `/etc/lab-contact` with exactly one line: `Contact: ops-team`
+
+  Make the script executable and run it.
+checks:
+  - name: /root/ansible/adhoc.sh is executable and uses the ansible command, not a playbook
+    run: |
+      f=/root/ansible/adhoc.sh; [ -x $f ] && grep -Eq '^\s*ansible\s' $f && ! grep -q 'ansible-playbook' $f
+  - name: /srv/shared on every node is a directory, group wheel, mode 2775
+    run: |
+      for n in node1 node2 node3; do
+        [ "$(lab-node $n stat -c %F:%G:%a /srv/shared)" = "directory:wheel:2775" ] || exit 1
+      done
+  - name: /etc/lab-contact on every node has the one line "Contact ops-team"
+    run: |
+      for n in node1 node2 node3; do
+        [ "$(lab-node $n cat /etc/lab-contact)" = "Contact: ops-team" ] || exit 1
+      done
+solution: |
+  cd /root/ansible
+  cat > adhoc.sh <<'SH'
+  #!/bin/bash
+  cd /root/ansible
+  ansible all -m ansible.builtin.file -a "path=/srv/shared state=directory group=wheel mode=2775"
+  ansible all -m ansible.builtin.copy -a "content='Contact: ops-team\n' dest=/etc/lab-contact"
+  SH
+  chmod +x adhoc.sh
+  ./adhoc.sh
+auto_solution: |
+  cd /root/ansible
+  cat > adhoc.sh <<'SH'
+  #!/bin/bash
+  cd /root/ansible
+  ansible all -m ansible.builtin.file -a "path=/srv/shared state=directory group=wheel mode=2775"
+  ansible all -m ansible.builtin.copy -a "content='Contact: ops-team\n' dest=/etc/lab-contact"
+  SH
+  chmod +x adhoc.sh && ./adhoc.sh >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/command_guide/intro_adhoc.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/file_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/copy_module.html

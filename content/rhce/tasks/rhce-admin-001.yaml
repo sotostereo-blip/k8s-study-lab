@@ -1,0 +1,71 @@
+id: rhce-admin-001
+title: Web server and firewall rule
+domain: admin
+difficulty: 2
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  Write and run the playbook `/root/ansible/webtest.yml` for the group `test`:
+
+  1. Install `httpd` and `firewalld`.
+  2. Create `/var/www/html/index.html` with the text `test site on {{ ansible_hostname }}`
+     (the result on node2 is `test site on node2`).
+  3. `httpd` and `firewalld` are started and enabled at boot.
+  4. The firewall allows the service `http`, **now and after a reboot** (permanent).
+
+  Test: `curl http://node2` shows `test site on node2`.
+checks:
+  - name: http://node2 answers with "test site on node2"
+    run: '[ "$(curl -s -m 5 http://node2/)" = "test site on node2" ]'
+  - name: httpd and firewalld are enabled at boot on node2
+    run: lab-node node2 'systemctl is-enabled -q httpd && systemctl is-enabled -q firewalld'
+  - name: The firewall allows http now and in the permanent configuration
+    run: |
+      lab-node node2 'firewall-cmd --list-services' | grep -qw http &&
+      lab-node node2 'firewall-cmd --permanent --list-services' | grep -qw http
+solution: |
+  cd /root/ansible
+  cat > webtest.yml <<'YAML'
+  - name: Test web server
+    hosts: test
+    tasks:
+      - name: Packages
+        ansible.builtin.dnf:
+          name: [httpd, firewalld]
+          state: present
+      - name: Home page
+        ansible.builtin.copy:
+          content: "test site on {{ ansible_hostname }}\n"
+          dest: /var/www/html/index.html
+      - name: Services
+        ansible.builtin.service:
+          name: "{{ item }}"
+          state: started
+          enabled: true
+        loop: [httpd, firewalld]
+      - name: Open http
+        ansible.posix.firewalld:
+          service: http
+          permanent: true
+          immediate: true
+          state: enabled
+  YAML
+  ansible-playbook webtest.yml
+  curl http://node2
+auto_solution: |
+  cd /root/ansible
+  cat > webtest.yml <<'YAML'
+  - hosts: test
+    tasks:
+      - ansible.builtin.dnf: { name: [httpd, firewalld], state: present }
+      - ansible.builtin.copy: { content: "test site on {{ ansible_hostname }}\n", dest: /var/www/html/index.html }
+      - ansible.builtin.service: { name: "{{ item }}", state: started, enabled: true }
+        loop: [httpd, firewalld]
+      - ansible.posix.firewalld: { service: http, permanent: true, immediate: true, state: enabled }
+  YAML
+  ansible-playbook webtest.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/firewalld_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/service_module.html

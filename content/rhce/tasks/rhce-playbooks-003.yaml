@@ -1,0 +1,95 @@
+id: rhce-playbooks-003
+title: A web server on port 8080 with a handler
+domain: playbooks
+difficulty: 2
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  Write and run the playbook `/root/ansible/web8080.yml` for the group `dev`:
+
+  1. Install `httpd`.
+  2. Change `/etc/httpd/conf/httpd.conf` so that Apache listens on port **8080**
+     (the line `Listen 8080` instead of `Listen 80`).
+  3. Create `/var/www/html/index.html` with the text `dev web on 8080`.
+  4. `httpd` is started and enabled at boot.
+  5. The firewall (`firewalld`, already running) allows `8080/tcp`, now and after a reboot.
+  6. Apache is **restarted by a handler** only when the configuration file changes.
+
+  Test: `curl http://node1:8080` shows `dev web on 8080`.
+checks:
+  - name: http://node1:8080 answers with "dev web on 8080"
+    run: '[ "$(curl -s -m 5 http://node1:8080/)" = "dev web on 8080" ]'
+  - name: The firewall on node1 allows 8080/tcp now and in the permanent configuration
+    run: |
+      lab-node node1 firewall-cmd --list-ports | grep -qw 8080/tcp &&
+      lab-node node1 firewall-cmd --permanent --list-ports | grep -qw 8080/tcp
+  - name: httpd is enabled at boot on node1 and does not listen on port 80
+    run: |
+      lab-node node1 systemctl is-enabled -q httpd &&
+      ! lab-node node1 grep -Eq '^Listen 80$' /etc/httpd/conf/httpd.conf
+  - name: The playbook has a handler that restarts httpd, and a second run changes nothing
+    run: |
+      f=/root/ansible/web8080.yml; grep -q 'handlers:' $f && grep -q 'notify:' $f &&
+      out=$(cd /root/ansible && ansible-playbook web8080.yml 2>&1) && echo "$out" | grep -Eq 'node1 +: ok=[0-9]+ +changed=0 '
+solution: |
+  cd /root/ansible
+  cat > web8080.yml <<'YAML'
+  - name: Web server on 8080
+    hosts: dev
+    tasks:
+      - name: Install httpd
+        ansible.builtin.dnf:
+          name: httpd
+          state: present
+      - name: Listen on 8080
+        ansible.builtin.lineinfile:
+          path: /etc/httpd/conf/httpd.conf
+          regexp: '^Listen '
+          line: Listen 8080
+        notify: Restart httpd
+      - name: Home page
+        ansible.builtin.copy:
+          content: "dev web on 8080\n"
+          dest: /var/www/html/index.html
+      - name: Start and enable httpd
+        ansible.builtin.service:
+          name: httpd
+          state: started
+          enabled: true
+      - name: Open 8080/tcp
+        ansible.posix.firewalld:
+          port: 8080/tcp
+          permanent: true
+          immediate: true
+          state: enabled
+    handlers:
+      - name: Restart httpd
+        ansible.builtin.service:
+          name: httpd
+          state: restarted
+  YAML
+  ansible-playbook web8080.yml
+  curl http://node1:8080
+auto_solution: |
+  cd /root/ansible
+  cat > web8080.yml <<'YAML'
+  - hosts: dev
+    tasks:
+      - ansible.builtin.dnf: { name: httpd, state: present }
+      - ansible.builtin.lineinfile: { path: /etc/httpd/conf/httpd.conf, regexp: '^Listen ', line: Listen 8080 }
+        notify: Restart httpd
+      - ansible.builtin.copy: { content: "dev web on 8080\n", dest: /var/www/html/index.html }
+      - ansible.builtin.service: { name: httpd, state: started, enabled: true }
+      - ansible.posix.firewalld: { port: 8080/tcp, permanent: true, immediate: true, state: enabled }
+    handlers:
+      - name: Restart httpd
+        ansible.builtin.service: { name: httpd, state: restarted }
+  YAML
+  ansible-playbook web8080.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/lineinfile_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/service_module.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/firewalld_module.html

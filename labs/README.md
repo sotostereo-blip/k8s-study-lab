@@ -9,6 +9,8 @@ labs/
 ├── toolbox/              # image: kubectl 1.37, helm, trivy, kube-linter, jq, ttyd (web terminal)
 ├── k3s-gateway/          # k3s with Traefik's Gateway API provider on ports 80/443 (CKA Gateway API)
 ├── kubeadm-node/, toolbox-kubeadm/  # kind node image + sshd, etcdctl, local apt repo with 1.37 packages; terminal with ssh
+├── cks-node/            # kubeadm node + kube-bench 0.16 and Falco 0.45 (modern eBPF, systemd unit) (CKS)
+├── ansible-node/, toolbox-ansible/  # AlmaLinux 9 managed node (sshd, sudo); control node with ansible-core, collections, system roles (RHCE)
 ├── toolbox-terraform/    # image: terraform 1.12, AWS CLI, providers mirrored offline
 ├── toolbox-linux/        # image: Ubuntu 24.04 with systemd, sshd and admin tools (LFCS)
 ├── toolbox-docker/, dind/            # Docker CLI + a Docker-in-Docker engine with preloaded images (DCA)
@@ -23,6 +25,8 @@ labs/
     ├── two-node/         # k3s v1.37: controlplane + node01        (CKA scheduling, drain, taints)
     ├── gateway/          # k3s v1.37 + Gateway API (Traefik)       (CKA Gateway API)
     ├── kubeadm/          # kubeadm v1.36: controlplane + node01 (not joined)  (CKA etcd, upgrade, join)
+    ├── cks-node/         # kubeadm v1.36 controlplane with kube-bench and Falco  (CKS node tasks)
+    ├── ansible/          # AlmaLinux 9 control node + node1, node2, node3  (RHCE)
     ├── secure-node/      # k3s v1.37 with API audit logging        (CKS)
     ├── argocd/           # k3s v1.37 + Argo CD, Rollouts, Workflows + a Git server (CAPA)
     ├── istio/            # k3s v1.37 + Istio 1.31 + a web server outside the cluster (ICA)

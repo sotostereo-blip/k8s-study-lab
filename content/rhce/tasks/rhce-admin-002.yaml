@@ -1,0 +1,54 @@
+id: rhce-admin-002
+title: A cron job for a user
+domain: admin
+difficulty: 1
+minutes: 8
+environment: ansible
+setup: |
+  lab-ansible-base
+task: |
+  Write and run the playbook `/root/ansible/heartbeat.yml` for the group `prod`:
+
+  - The user `ansible` has a cron job named `heartbeat` that runs
+    `logger "lab heartbeat"` **every 2 minutes**.
+  - The `crond` service is running and enabled at boot.
+checks:
+  - name: The crontab of ansible on node3 has the heartbeat job every 2 minutes
+    run: |
+      c=$(lab-node node3 crontab -l -u ansible) &&
+      echo "$c" | grep -q '^#Ansible: heartbeat$' &&
+      echo "$c" | grep -Eq '^\*/2 \* \* \* \* logger "lab heartbeat"$'
+  - name: crond is running and enabled on node3
+    run: lab-node node3 'systemctl is-active -q crond && systemctl is-enabled -q crond'
+    guard: true
+solution: |
+  cd /root/ansible
+  cat > heartbeat.yml <<'YAML'
+  - name: Heartbeat job
+    hosts: prod
+    tasks:
+      - name: Cron job for ansible
+        ansible.builtin.cron:
+          name: heartbeat
+          user: ansible
+          minute: "*/2"
+          job: 'logger "lab heartbeat"'
+      - name: crond
+        ansible.builtin.service:
+          name: crond
+          state: started
+          enabled: true
+  YAML
+  ansible-playbook heartbeat.yml
+  ansible prod -a 'crontab -l -u ansible'
+auto_solution: |
+  cd /root/ansible
+  cat > heartbeat.yml <<'YAML'
+  - hosts: prod
+    tasks:
+      - ansible.builtin.cron: { name: heartbeat, user: ansible, minute: "*/2", job: 'logger "lab heartbeat"' }
+      - ansible.builtin.service: { name: crond, state: started, enabled: true }
+  YAML
+  ansible-playbook heartbeat.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/cron_module.html

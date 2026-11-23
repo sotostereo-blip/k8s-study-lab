@@ -1,0 +1,43 @@
+id: cks-system-003
+title: Close an open port on the node
+domain: system-hardening
+difficulty: 2
+minutes: 10
+environment: cks-node
+mock_exam: false   # needs the kubeadm node environment
+setup: |
+  ssh -n controlplane 'f=/var/lib/kubelet/config.yaml
+    grep -q "^readOnlyPort:" $f && sed -i "s/^readOnlyPort:.*/readOnlyPort: 10255/" $f || echo "readOnlyPort: 10255" >> $f
+    systemctl restart kubelet'
+  for i in $(seq 40); do curl -s -o /dev/null http://controlplane:10255/pods && break; sleep 3; done
+task: |
+  A security scan found that the node `controlplane` answers on **TCP port 10255** with plain
+  HTTP and no authentication. It shows the Pods of the node, with their environment variables.
+  Try it: `curl -s http://controlplane:10255/pods | head -c 300`
+
+  1. On `controlplane` (`ssh controlplane`), find which process listens on that port
+     (for example with `ss -tlnp`).
+  2. Close the port **permanently** in the configuration of that program: it must stay closed
+     after the program or the node restarts. Do not stop the program itself.
+checks:
+  - name: Nothing answers on controlplane:10255 any more
+    run: '! curl -s -m 3 -o /dev/null http://controlplane:10255/pods'
+  - name: kube-bench 4.2.4 (kubelet read-only port is 0) is PASS
+    run: ssh -n controlplane lab-cks bench 4.2.4
+  - name: The kubelet is running and node controlplane is Ready
+    run: ssh -n controlplane systemctl is-active -q kubelet && kubectl get node controlplane --no-headers | grep -qw Ready
+    guard: true
+solution: |
+  ssh controlplane
+  ss -tlnp | grep 10255          # users:(("kubelet",pid=...))
+  systemctl cat kubelet          # the kubelet reads --config=/var/lib/kubelet/config.yaml
+  vi /var/lib/kubelet/config.yaml
+  # readOnlyPort: 0              (0 turns the read-only port off)
+  systemctl restart kubelet
+  ss -tlnp | grep 10255          # nothing
+auto_solution: |
+  ssh -n controlplane 'sed -i "s/^readOnlyPort:.*/readOnlyPort: 0/" /var/lib/kubelet/config.yaml && systemctl restart kubelet'
+  for i in $(seq 40); do kubectl get node controlplane --no-headers | grep -qw Ready && ! curl -s -m 2 -o /dev/null http://controlplane:10255/pods && break; sleep 3; done
+docs:
+  - https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/
+  - https://kubernetes.io/docs/reference/networking/ports-and-protocols/

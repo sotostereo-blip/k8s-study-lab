@@ -85,6 +85,7 @@ terms:
   es: Bloqueo del estado; evita que dos operaciones escriban el mismo estado a la vez.
 - id: tf-module
   term: Terraform module
+  certs: [terraform]   # "module" means something else in Ansible (RHCE) and Falco
   match:
   - module
   - modules

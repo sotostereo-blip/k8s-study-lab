@@ -31,7 +31,8 @@
 - [x] CKAD: 27 labs over the 5 official domains + mock exam
 - [x] CKS: 24 labs over the 6 official domains + mock exam (audit-log environment)
 - [x] Labs on Kubernetes 1.37 (same version as the CKA/CKAD/CKS curriculum)
-- [ ] CKS topics that need a real node: AppArmor, Falco, kube-bench, API server flags
+- [x] CKS topics that need a real node: kube-bench, Falco (rules, outputs, finding a Pod), kubelet config,
+      API server flags and audit logging on a kubeadm node (AppArmor: not possible, the Docker Desktop kernel has none)
 - [x] Terraform labs for `depends_on` / `create_before_destroy` (state and plan-JSON checks)
 - [x] Platform: any lab environment (Linux, Docker, Gitea, Prometheus…), per-environment ready check,
       mock exams without Kubernetes, glossary terms scoped to certifications
@@ -50,7 +51,7 @@
 - [x] HashiCorp Vault Associate (003): 64 questions + 12 labs on a real Vault 1.19 server (Shamir seal, PostgreSQL)
 - [x] Istio ICA: 53 concept questions + 16 labs on k3s with Istio 1.31 (install, traffic, security, troubleshooting) + mock exam
 - [x] Azure AZ-104: 70 questions; Google Cloud ACE: 65 questions (no local labs: real clouds cannot be emulated well)
-- [ ] Later: eJPT and OSCP-style pentesting tracks, Ansible (RHCE)
+- [x] Red Hat RHCE (Ansible): 60 questions + 19 labs on AlmaLinux 9 (control node + 3 managed nodes) + mock exam
 - [x] Real exam facts per certification (questions, time, cost, prerequisites, validity)
 - [x] Study plan by exam date (work for today, phases, pace) and readiness score (`backend/app/plan.py`)
 - [x] Certification path map (KCNA → CKA → CKS, Kubestronaut) with expiry reminders

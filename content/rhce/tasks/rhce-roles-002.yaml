@@ -1,0 +1,55 @@
+id: rhce-roles-002
+title: Install a role from a requirements file
+domain: roles
+difficulty: 2
+minutes: 12
+environment: ansible
+setup: |
+  lab-ansible-base
+  rm -rf /root/ansible/roles/timezone
+  for n in node2 node3; do lab-node $n 'ln -sf /usr/share/zoneinfo/UTC /etc/localtime'; done
+task: |
+  Your team publishes a role as an archive: `/opt/content/roles/timezone-1.0.0.tar.gz`
+  (it sets `/etc/localtime` from the variable `timezone_name`).
+
+  1. Create `/root/ansible/roles/requirements.yml` that installs this archive as a role
+     called `timezone`.
+  2. Install it with `ansible-galaxy` into `/root/ansible/roles`.
+  3. Write and run the playbook `/root/ansible/timezone.yml` that uses the role on the
+     groups `test` and `prod` with `timezone_name: Europe/Madrid`.
+checks:
+  - name: requirements.yml names the archive and the role is installed as roles/timezone
+    run: |
+      grep -q 'timezone-1.0.0.tar.gz' /root/ansible/roles/requirements.yml &&
+      [ -f /root/ansible/roles/timezone/tasks/main.yml ] && [ -f /root/ansible/roles/timezone/meta/.galaxy_install_info ]
+  - name: node2 and node3 use the time zone Europe/Madrid
+    run: for n in node2 node3; do [ "$(lab-node $n readlink /etc/localtime)" = /usr/share/zoneinfo/Europe/Madrid ] || exit 1; done
+  - name: node1 (dev) was not changed
+    run: '[ "$(lab-node node1 readlink -f /etc/localtime)" != /usr/share/zoneinfo/Europe/Madrid ]'
+    guard: true
+solution: |
+  cd /root/ansible
+  cat > roles/requirements.yml <<'YAML'
+  - src: file:///opt/content/roles/timezone-1.0.0.tar.gz
+    name: timezone
+  YAML
+  ansible-galaxy role install -r roles/requirements.yml -p roles
+  ansible-galaxy role list -p roles
+  cat > timezone.yml <<'YAML'
+  - name: Time zone for test and prod
+    hosts: test,prod
+    vars:
+      timezone_name: Europe/Madrid
+    roles:
+      - timezone
+  YAML
+  ansible-playbook timezone.yml
+auto_solution: |
+  cd /root/ansible
+  printf '%s\n' '- src: file:///opt/content/roles/timezone-1.0.0.tar.gz' '  name: timezone' > roles/requirements.yml
+  ansible-galaxy role install -r roles/requirements.yml -p roles >/dev/null
+  printf '%s\n' '- hosts: test,prod' '  vars: { timezone_name: Europe/Madrid }' '  roles: [timezone]' > timezone.yml
+  ansible-playbook timezone.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/galaxy/user_guide.html#installing-multiple-roles-from-a-file
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html

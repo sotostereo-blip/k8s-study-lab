@@ -1,0 +1,57 @@
+id: cks-harden-005
+title: API server authorization and admission flags
+domain: cluster-hardening
+difficulty: 3
+minutes: 15
+environment: cks-node
+mock_exam: false   # needs the kubeadm node environment
+setup: |
+  ssh -n controlplane 'f=/etc/kubernetes/manifests/kube-apiserver.yaml
+    sed -i "s/--authorization-mode=Node,RBAC/--authorization-mode=AlwaysAllow/" $f
+    sed -i "/--enable-admission-plugins=NodeRestriction/d" $f
+    lab-cks wait-apiserver'
+  for i in $(seq 60); do [ "$(kubectl auth can-i delete nodes --as=intern 2>/dev/null)" = yes ] && break; sleep 3; done
+task: |
+  Somebody "fixed" a permission problem on the kubeadm cluster in a bad way. Now **every**
+  authenticated user can do everything: `kubectl auth can-i delete nodes --as=intern` says `yes`.
+
+  On `controlplane` (`ssh controlplane`), change the API server static Pod
+  (`/etc/kubernetes/manifests/kube-apiserver.yaml`) so that:
+
+  - the authorization modes are `Node` and `RBAC` (in this order)
+  - the admission plugin `NodeRestriction` is enabled
+
+  Use `kube-bench run --targets master` to check your work (checks `1.2.6`, `1.2.7`, `1.2.8`
+  and `1.2.14`). The API server must be running again when you finish.
+checks:
+  - name: kube-bench 1.2.6, 1.2.7 and 1.2.8 (authorization mode) are PASS
+    run: ssh -n controlplane lab-cks bench 1.2.6 1.2.7 1.2.8
+  - name: kube-bench 1.2.14 (NodeRestriction admission plugin) is PASS
+    run: ssh -n controlplane lab-cks bench 1.2.14
+  - name: The user intern cannot delete nodes or read Secrets any more
+    run: |
+      [ "$(kubectl auth can-i delete nodes --as=intern)" = no ] &&
+      [ "$(kubectl auth can-i list secrets -A --as=intern)" = no ]
+  - name: The API server answers
+    run: kubectl get --raw /readyz >/dev/null
+    guard: true
+solution: |
+  ssh controlplane
+  vi /etc/kubernetes/manifests/kube-apiserver.yaml
+  #   - --authorization-mode=Node,RBAC
+  #   - --enable-admission-plugins=NodeRestriction
+  # wait until the API server is back (about 1 minute)
+  crictl ps --name kube-apiserver
+  kube-bench run --targets master --check 1.2.6,1.2.7,1.2.8,1.2.14
+  exit
+  kubectl auth can-i delete nodes --as=intern      # no
+auto_solution: |
+  ssh -n controlplane 'f=/etc/kubernetes/manifests/kube-apiserver.yaml
+    sed -i "s/--authorization-mode=AlwaysAllow/--authorization-mode=Node,RBAC/" $f
+    sed -i "s/^    - kube-apiserver\$/&\n    - --enable-admission-plugins=NodeRestriction/" $f
+    lab-cks wait-apiserver'
+  for i in $(seq 60); do [ "$(kubectl auth can-i delete nodes --as=intern 2>/dev/null)" = no ] && break; sleep 3; done
+docs:
+  - https://kubernetes.io/docs/reference/access-authn-authz/authorization/
+  - https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#noderestriction
+  - https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/

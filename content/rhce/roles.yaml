@@ -1,0 +1,266 @@
+domain: roles
+questions:
+  - id: rhce-roles-001
+    difficulty: 1
+    type: single
+    question: "Which command creates the standard directory layout for a new role called apache in ./roles?"
+    options:
+      - id: a
+        text: "`ansible-galaxy role init --init-path roles apache`"
+      - id: b
+        text: "`ansible-galaxy collection init apache`"
+        why: "This creates a collection skeleton, and a collection name needs the form namespace.name."
+      - id: c
+        text: "`ansible-doc --init roles/apache`"
+        why: "ansible-doc only shows documentation. It cannot create roles."
+      - id: d
+        text: "`mkdir -p roles/apache && ansible-playbook --init`"
+        why: "ansible-playbook has no --init option."
+    answer: [a]
+    explanation: |
+      `ansible-galaxy role init` (or the short form `ansible-galaxy init`)
+      creates tasks/, handlers/, defaults/, vars/, files/, templates/,
+      meta/, tests/ and a README.md. Each main directory has a main.yml
+      that Ansible loads automatically.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible-galaxy.html
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html
+    glossary: [ansible-galaxy, ansible-role]
+
+  - id: rhce-roles-002
+    difficulty: 2
+    type: single
+    question: "In your role, the variable `apache_port` must be easy to change from the inventory or the playbook. Where do you define it?"
+    options:
+      - id: a
+        text: "In `defaults/main.yml`"
+      - id: b
+        text: "In `vars/main.yml`"
+        why: "Role vars have high precedence. Inventory and play vars cannot replace them, only extra vars or task vars can."
+      - id: c
+        text: "In `meta/main.yml`"
+        why: "meta/main.yml holds role metadata and dependencies, not variables for users."
+      - id: d
+        text: "In `tasks/main.yml` with set_fact"
+        why: "set_fact has very high precedence, so inventory values would be ignored."
+    answer: [a]
+    explanation: |
+      Role defaults have the lowest precedence of all variables, so any
+      value from the inventory, group_vars, the play or -e replaces them.
+      Use vars/main.yml for values the role needs and users should not
+      change.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_variables.html
+    glossary: [ansible-role-defaults, ansible-variable-precedence]
+
+  - id: rhce-roles-003
+    difficulty: 2
+    type: single
+    question: |
+      You have this `roles/requirements.yml`:
+
+      ```yaml
+      - name: phpinfo
+        src: http://materials.lab.example.com/phpinfo.tar.gz
+      ```
+
+      Which command installs the role into the roles directory of the project?
+    options:
+      - id: a
+        text: "`ansible-galaxy role install -r roles/requirements.yml -p roles`"
+      - id: b
+        text: "`ansible-galaxy collection install -r roles/requirements.yml`"
+        why: "This file lists a role, not collections. Collections are listed under a collections: key."
+      - id: c
+        text: "`ansible-playbook roles/requirements.yml`"
+        why: "requirements.yml is not a playbook. ansible-playbook cannot install roles."
+      - id: d
+        text: "`dnf install roles/requirements.yml`"
+        why: "dnf installs RPM packages, not Ansible roles from a list."
+    answer: [a]
+    explanation: |
+      `-r` reads the requirements file and `-p` (--roles-path) sets where
+      the roles go. Without -p, ansible-galaxy uses the first writable
+      path in roles_path (by default ~/.ansible/roles). The name field sets
+      the role directory name.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/galaxy/user_guide.html
+    glossary: [ansible-requirements-file, ansible-galaxy, ansible-role]
+
+  - id: rhce-roles-004
+    difficulty: 1
+    type: single
+    question: "What is the FQCN of the module that opens ports in firewalld?"
+    options:
+      - id: a
+        text: "`ansible.posix.firewalld`"
+      - id: b
+        text: "`ansible.builtin.firewalld`"
+        why: "firewalld is not in ansible.builtin. It is in the ansible.posix collection."
+      - id: c
+        text: "`community.general.firewalld`"
+        why: "community.general has other firewall modules (like ufw), but firewalld is in ansible.posix."
+      - id: d
+        text: "`redhat.rhel.firewalld`"
+        why: "There is no such collection. Red Hat's roles are in redhat.rhel_system_roles."
+    answer: [a]
+    explanation: |
+      An FQCN has three parts: namespace (ansible), collection (posix) and
+      module (firewalld). FQCNs avoid name conflicts between collections.
+      `ansible-doc -l ansible.posix` lists the modules of one collection.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/posix/firewalld_module.html
+      - https://docs.ansible.com/projects/ansible/latest/collections_guide/collections_using_playbooks.html
+    glossary: [ansible-fqcn, ansible-collection, lx-firewalld]
+
+  - id: rhce-roles-005
+    difficulty: 2
+    type: multiple
+    question: |
+      Your project must use collections from ./collections, and ansible.cfg has:
+
+      ```ini
+      [defaults]
+      collections_path = ./collections:/usr/share/ansible/collections
+      ```
+
+      Which TWO statements are true? (Select 2)
+    options:
+      - id: a
+        text: "`ansible-galaxy collection install ansible.posix -p ./collections` installs it where the project looks first"
+      - id: b
+        text: "Collections from the rhel-system-roles package in /usr/share/ansible/collections can still be found"
+      - id: c
+        text: "Collections in ~/.ansible/collections are still searched first"
+        why: "Setting collections_path replaces the default list, so ~/.ansible/collections is no longer in it."
+      - id: d
+        text: "collections_path also sets where roles are installed"
+        why: "Roles use roles_path. collections_path is only for collections."
+    answer: [a, b]
+    explanation: |
+      collections_path is a list of directories separated by colons. It
+      replaces the default (~/.ansible/collections and
+      /usr/share/ansible/collections). `ansible-galaxy collection list`
+      shows what Ansible finds in each path.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/collections_guide/collections_installing.html
+      - https://docs.ansible.com/projects/ansible/latest/reference_appendices/config.html
+    glossary: [ansible-collection, ansible-galaxy, ansible-cfg]
+
+  - id: rhce-roles-006
+    difficulty: 2
+    type: single
+    question: "You installed the rhel-system-roles package on the control node. You want to configure NTP servers on all hosts. Which system role do you use?"
+    options:
+      - id: a
+        text: "`redhat.rhel_system_roles.timesync`"
+      - id: b
+        text: "`redhat.rhel_system_roles.network`"
+        why: "The network role configures interfaces and connections, not time servers."
+      - id: c
+        text: "`redhat.rhel_system_roles.selinux`"
+        why: "The selinux role sets SELinux mode, booleans and contexts."
+      - id: d
+        text: "`ansible.builtin.chrony`"
+        why: "There is no chrony module in ansible.builtin."
+    answer: [a]
+    explanation: |
+      The timesync role configures chrony. You set `timesync_ntp_servers`,
+      a list such as `- hostname: classroom.example.com` with
+      `iburst: true`. The role README is in
+      /usr/share/doc/rhel-system-roles/timesync/.
+    docs:
+      - https://linux-system-roles.github.io/timesync/
+    glossary: [rhel-system-roles, lx-ntp]
+
+  - id: rhce-roles-007
+    difficulty: 2
+    type: single
+    question: |
+      A play has both `roles:` and `tasks:`:
+
+      ```yaml
+      - hosts: web
+        tasks:
+          - name: Show a message
+            ansible.builtin.debug: { msg: "tasks section" }
+        roles:
+          - apache
+      ```
+
+      In which order does it run?
+    options:
+      - id: a
+        text: "The apache role first, then the debug task"
+      - id: b
+        text: "The debug task first, because it is written first"
+        why: "The order in the file does not matter here. roles: always runs before tasks:."
+      - id: c
+        text: "Both at the same time"
+        why: "Ansible runs the sections one after the other, not in parallel."
+      - id: d
+        text: "Only the role; tasks are ignored when roles exist"
+        why: "Both sections run. Roles do not hide tasks."
+    answer: [a]
+    explanation: |
+      In a play the order is: pre_tasks, roles, tasks, post_tasks (with
+      notified handlers after each section). To run a role in the middle of
+      the tasks, use `ansible.builtin.import_role` or
+      `ansible.builtin.include_role` as a task.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html
+    glossary: [ansible-role, ansible-playbook]
+
+  - id: rhce-roles-008
+    difficulty: 3
+    type: single
+    question: "What is the difference between `import_role` and `include_role`?"
+    options:
+      - id: a
+        text: "import_role is static (read when the playbook is parsed); include_role is dynamic (read when the task runs)"
+      - id: b
+        text: "import_role installs the role from Galaxy; include_role uses a local role"
+        why: "Neither installs anything. Installing is done with ansible-galaxy."
+      - id: c
+        text: "include_role is only for collections; import_role only for roles"
+        why: "Both use roles, from a roles directory or from a collection."
+      - id: d
+        text: "There is no difference; one is an old name of the other"
+        why: "They behave differently with loops, conditions and tags."
+    answer: [a]
+    explanation: |
+      Static imports are processed before the play runs, so tags and
+      conditions are copied to every task of the role and `--list-tasks`
+      shows them. Dynamic includes are processed when reached, so they
+      work with `loop` and with conditions based on earlier results.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/include_role_module.html
+    glossary: [ansible-role]
+
+  - id: rhce-roles-009
+    difficulty: 2
+    type: single
+    question: "You need to know which options a module in an installed collection has, using the tool that can also run inside an execution environment. Which command?"
+    options:
+      - id: a
+        text: "`ansible-navigator doc community.general.lvol -m stdout`"
+      - id: b
+        text: "`ansible-navigator run community.general.lvol`"
+        why: "run expects a playbook file, not a module name."
+      - id: c
+        text: "`ansible-galaxy collection doc community.general.lvol`"
+        why: "ansible-galaxy has no doc subcommand. Use ansible-doc or ansible-navigator doc."
+      - id: d
+        text: "`ansible-inventory --doc community.general.lvol`"
+        why: "ansible-inventory shows inventory data, not module documentation."
+    answer: [a]
+    explanation: |
+      `ansible-navigator doc <plugin>` shows the documentation, like
+      ansible-doc. `ansible-navigator collections` lists the collections
+      that are available (in the execution environment or locally). With
+      `-m stdout` the output is plain text.
+    docs:
+      - https://docs.ansible.com/projects/navigator/
+    glossary: [ansible-navigator, ansible-execution-environment, ansible-collection]

@@ -1,0 +1,337 @@
+domain: config
+questions:
+  - id: rhce-config-001
+    difficulty: 1
+    type: single
+    question: "The variable ANSIBLE_CONFIG is not set. You run ansible-playbook in /home/student/project. Files exist in all these places. Which ansible.cfg does Ansible use?"
+    options:
+      - id: a
+        text: "/home/student/project/ansible.cfg"
+      - id: b
+        text: "/home/student/.ansible.cfg"
+        why: "The file in your home directory is used only when there is no ansible.cfg in the current directory."
+      - id: c
+        text: "/etc/ansible/ansible.cfg"
+        why: "The global file is the last place Ansible looks. Here it is not used because a file in the current directory exists."
+      - id: d
+        text: "All three files, merged together"
+        why: "Ansible does not merge config files. It uses only the first file it finds."
+    answer: [a]
+    explanation: |
+      Ansible looks for the configuration in this order and uses only the
+      first file it finds: the ANSIBLE_CONFIG variable, ansible.cfg in the
+      current directory, ~/.ansible.cfg, and /etc/ansible/ansible.cfg.
+      This is why each project usually has its own ansible.cfg. Run
+      `ansible --version` to see which file is in use ("config file =").
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/reference_appendices/config.html
+    glossary: [ansible-cfg, ansible-control-node]
+
+  - id: rhce-config-002
+    difficulty: 1
+    type: single
+    question: "Which command shows the path of the ansible.cfg file that Ansible is using right now?"
+    options:
+      - id: a
+        text: "`ansible --version`"
+      - id: b
+        text: "`ansible-doc -l`"
+        why: "ansible-doc -l lists the installed modules. It does not show the config file."
+      - id: c
+        text: "`ansible-inventory --graph`"
+        why: "This command shows the groups and hosts of the inventory, not the config file."
+      - id: d
+        text: "`ansible-galaxy collection list`"
+        why: "This lists the installed collections and their paths, not the config file."
+    answer: [a]
+    explanation: |
+      `ansible --version` prints the ansible-core version, the Python
+      version and the line "config file = /path/to/ansible.cfg". You can
+      also run `ansible-config dump --only-changed` to see which settings
+      are different from the defaults.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible.html
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible-config.html
+    glossary: [ansible-cfg]
+
+  - id: rhce-config-003
+    difficulty: 2
+    type: single
+    question: |
+      You have this INI inventory:
+
+      ```ini
+      [web]
+      web[01:03].lab.example.com
+
+      [db]
+      db1.lab.example.com
+
+      [prod:children]
+      web
+      db
+      ```
+
+      How many hosts does `ansible prod --list-hosts` show?
+    options:
+      - id: a
+        text: "4"
+      - id: b
+        text: "2"
+        why: "The children section adds the hosts of the groups web and db, not the two group names."
+      - id: c
+        text: "3"
+        why: "This is only the web group. The db group is also a child of prod."
+      - id: d
+        text: "0, because prod has no hosts of its own"
+        why: "A group with children contains all the hosts of its child groups."
+    answer: [a]
+    explanation: |
+      `web[01:03]` is a range: web01, web02 and web03. `[prod:children]`
+      makes web and db child groups of prod, so prod has 3 + 1 = 4 hosts.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html
+    glossary: [ansible-inventory, ansible-host-pattern]
+
+  - id: rhce-config-004
+    difficulty: 1
+    type: single
+    question: "Every inventory has two groups even if you do not write them. Which two?"
+    options:
+      - id: a
+        text: "`all` and `ungrouped`"
+      - id: b
+        text: "`all` and `localhost`"
+        why: "localhost is a host, not a group. Ansible can create it implicitly, but it is not a default group."
+      - id: c
+        text: "`default` and `others`"
+        why: "These names have no special meaning in Ansible."
+      - id: d
+        text: "`managed` and `control`"
+        why: "These are not group names. Control node and managed node are roles of machines."
+    answer: [a]
+    explanation: |
+      The group `all` contains every host. The group `ungrouped`
+      contains the hosts that are in no other group (except all).
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html
+    glossary: [ansible-inventory]
+
+  - id: rhce-config-005
+    difficulty: 2
+    type: single
+    question: "Your inventory file is ./inventory. Where do you put variables that apply to every host in the group `webservers`, without writing them in the inventory file?"
+    options:
+      - id: a
+        text: "In `./group_vars/webservers.yml`"
+      - id: b
+        text: "In `./host_vars/webservers.yml`"
+        why: "host_vars files are for one host. Here Ansible would look for a host called webservers."
+      - id: c
+        text: "In `./vars/webservers.yml`"
+        why: "Ansible does not load a vars/ directory automatically for an inventory. Only group_vars and host_vars are automatic."
+      - id: d
+        text: "In the `[defaults]` section of ansible.cfg"
+        why: "ansible.cfg holds settings of Ansible itself, not variables for hosts."
+    answer: [a]
+    explanation: |
+      Ansible loads `group_vars/<group>.yml` (or a directory
+      `group_vars/<group>/`) and `host_vars/<host>.yml` from the directory of
+      the inventory and from the directory of the playbook. The file can
+      be YAML or vault-encrypted.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html
+    glossary: [ansible-group-vars, ansible-inventory]
+
+  - id: rhce-config-006
+    difficulty: 2
+    type: multiple
+    question: "In ansible.cfg you want every play to connect as the user `ansible` and to use sudo to become root, without a sudo password prompt. Which TWO settings are correct? (Select 2)"
+    options:
+      - id: a
+        text: "`remote_user = ansible` in `[defaults]`"
+      - id: b
+        text: "`become = True` in `[privilege_escalation]`"
+      - id: c
+        text: "`become_user = ansible` in `[privilege_escalation]`"
+        why: "become_user is the user you become, here root (the default). The SSH user is remote_user."
+      - id: d
+        text: "`become_ask_pass = True` in `[privilege_escalation]`"
+        why: "This asks for the sudo password every time. The task says no prompt."
+    answer: [a, b]
+    explanation: |
+      `remote_user` is the SSH login user. `become = True` turns on
+      privilege escalation. The defaults are `become_method = sudo` and
+      `become_user = root`. For no prompt, the remote user needs a sudo
+      rule with NOPASSWD on the managed nodes.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_privilege_escalation.html
+      - https://docs.ansible.com/projects/ansible/latest/reference_appendices/config.html
+    glossary: [ansible-become, ansible-cfg, lx-sudo]
+
+  - id: rhce-config-007
+    difficulty: 1
+    type: single
+    question: "You run `ansible all -a 'uptime'` and give no `-m` option. Which module does Ansible use?"
+    options:
+      - id: a
+        text: "`ansible.builtin.command`"
+      - id: b
+        text: "`ansible.builtin.shell`"
+        why: "shell is not the default. You must ask for it with -m ansible.builtin.shell."
+      - id: c
+        text: "`ansible.builtin.raw`"
+        why: "raw sends a command over SSH without Python. It is used only when you ask for it."
+      - id: d
+        text: "`ansible.builtin.ping`"
+        why: "ping tests the connection. It is not the default module of ad hoc commands."
+    answer: [a]
+    explanation: |
+      The default module of the ansible command is `ansible.builtin.command`
+      (you can change it with `module_name` in ansible.cfg). The command
+      module does not use a shell, so pipes, `>` and variables like `$HOME`
+      do not work; use the shell module for them.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/command_guide/intro_adhoc.html
+    glossary: [ansible-ad-hoc, ansible-module]
+
+  - id: rhce-config-008
+    difficulty: 2
+    type: single
+    question: "Which ad hoc command installs the package httpd on all hosts of the group web, as root?"
+    options:
+      - id: a
+        text: "`ansible web -m ansible.builtin.dnf -a 'name=httpd state=present' -b`"
+      - id: b
+        text: "`ansible web -m ansible.builtin.dnf -a 'name=httpd state=present'`"
+        why: "Without -b (become) the task runs as the SSH user, and dnf fails without root rights (unless become is on in ansible.cfg)."
+      - id: c
+        text: "`ansible-playbook web -m dnf -a 'name=httpd' -b`"
+        why: "ansible-playbook runs playbook files. It has no -m option for modules."
+      - id: d
+        text: "`ansible web -a 'dnf install httpd' --check`"
+        why: "--check is a dry run, so nothing is installed. Also dnf without -y gets no yes answer and stops."
+    answer: [a]
+    explanation: |
+      `-m` selects the module, `-a` gives its arguments and `-b` (--become)
+      runs it with privilege escalation. The dnf module is idempotent: if
+      httpd is already installed, it reports ok and changes nothing.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/command_guide/intro_adhoc.html
+      - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/dnf_module.html
+    glossary: [ansible-ad-hoc, ansible-become, lx-dnf]
+
+  - id: rhce-config-009
+    difficulty: 1
+    type: single
+    question: "You do not remember the options of the user module, and the exam machine has no internet. Which command prints a short example task for it?"
+    options:
+      - id: a
+        text: "`ansible-doc -s ansible.builtin.user`"
+      - id: b
+        text: "`ansible-doc -l ansible.builtin.user`"
+        why: "-l lists the modules. It does not show the options of one module."
+      - id: c
+        text: "`ansible-galaxy info ansible.builtin.user`"
+        why: "ansible-galaxy works with roles and collections. It does not show module options."
+      - id: d
+        text: "`man ansible.builtin.user`"
+        why: "Modules do not have man pages. Use ansible-doc."
+    answer: [a]
+    explanation: |
+      `ansible-doc <module>` shows the full documentation with options and
+      examples. `ansible-doc -s <module>` (snippet) prints a short task with
+      all options. `ansible-doc -l` lists every installed module. It works
+      offline because it reads the installed code.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible-doc.html
+    glossary: [ansible-doc, ansible-module]
+
+  - id: rhce-config-010
+    difficulty: 2
+    type: multiple
+    question: "The control node must connect to new managed nodes with SSH keys instead of passwords. Which TWO steps are normal? (Select 2)"
+    options:
+      - id: a
+        text: "Create a key pair on the control node with `ssh-keygen`"
+      - id: b
+        text: "Copy the public key to the managed nodes, for example with `ssh-copy-id`"
+      - id: c
+        text: "Copy the private key to every managed node"
+        why: "The private key must stay on the control node. Managed nodes only need the public key in authorized_keys."
+      - id: d
+        text: "Install ansible-core on every managed node"
+        why: "Ansible is agentless. Managed nodes need SSH and Python, not Ansible."
+    answer: [a, b]
+    explanation: |
+      The control node keeps the private key. Each managed node has the
+      public key in `~/.ssh/authorized_keys` of the remote user. After the
+      first setup you can manage keys with Ansible itself
+      (ansible.posix.authorized_key).
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/inventory_guide/connection_details.html
+    glossary: [lx-ssh-key, lx-ssh, ansible-control-node, ansible-managed-node]
+
+  - id: rhce-config-011
+    difficulty: 2
+    type: single
+    question: |
+      The project directory has this `ansible-navigator.yml`:
+
+      ```yaml
+      ansible-navigator:
+        execution-environment:
+          enabled: false
+        mode: stdout
+      ```
+
+      What does `ansible-navigator run site.yml` do now?
+    options:
+      - id: a
+        text: "It runs the playbook with the local ansible-core and prints normal text output"
+      - id: b
+        text: "It pulls a container image and runs the playbook inside it"
+        why: "enabled: false turns off the execution environment, so no container is used."
+      - id: c
+        text: "It opens the interactive text interface after the run"
+        why: "mode: stdout prints the output like ansible-playbook. The interactive mode is mode: interactive."
+      - id: d
+        text: "It only checks the syntax of site.yml"
+        why: "Nothing here asks for a syntax check. The playbook really runs."
+    answer: [a]
+    explanation: |
+      ansible-navigator reads its settings from ANSIBLE_NAVIGATOR_CONFIG,
+      then ansible-navigator.yml in the current directory, then
+      ~/.ansible-navigator.yml. With the execution environment disabled it
+      uses the ansible-core installed on the control node. `mode: stdout`
+      gives output like ansible-playbook.
+    docs:
+      - https://docs.ansible.com/projects/navigator/settings/
+    glossary: [ansible-navigator, ansible-execution-environment]
+
+  - id: rhce-config-012
+    difficulty: 3
+    type: single
+    question: "In ansible.cfg you set `inventory = ./inventory`. A colleague runs `ansible-playbook -i hosts.yml site.yml`. Which inventory is used?"
+    options:
+      - id: a
+        text: "hosts.yml, because the command line option wins"
+      - id: b
+        text: "./inventory, because ansible.cfg always wins"
+        why: "Command line options are stronger than ansible.cfg settings."
+      - id: c
+        text: "Both files merged, with ./inventory first"
+        why: "-i replaces the configured inventory. You can give -i many times to use many sources, but the configured one is then not added."
+      - id: d
+        text: "/etc/ansible/hosts, the default inventory"
+        why: "The default is used only when nothing else is set."
+    answer: [a]
+    explanation: |
+      For settings, the order is: command line options, then environment
+      variables (for example ANSIBLE_INVENTORY), then ansible.cfg, then the
+      defaults. So `-i hosts.yml` replaces the inventory from ansible.cfg.
+      Use `ansible-inventory -i hosts.yml --graph` to check it.
+    docs:
+      - https://docs.ansible.com/projects/ansible/latest/reference_appendices/general_precedence.html
+      - https://docs.ansible.com/projects/ansible/latest/cli/ansible-inventory.html
+    glossary: [ansible-inventory, ansible-cfg]

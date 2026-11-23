@@ -1,0 +1,28 @@
+# RHCE - Red Hat Certified Engineer (EX294), Ansible on RHEL 9 (ansible-core 2.14).
+# Objectives from the official exam page (checked 2026-11):
+#   https://www.redhat.com/en/services/training/ex294-red-hat-certified-engineer-rhce-exam-red-hat-enterprise-linux
+# Red Hat publishes the objectives but no domain weights: the weights below follow the number of
+# objectives in each area.
+id: rhce
+name: Red Hat Certified Engineer (RHCE, EX294)
+format: >-
+  The real RHCE exam (EX294) is hands-on (performance-based): you get RHEL 9 systems and you
+  solve tasks by writing Ansible playbooks, roles and configuration in 4 hours. There are no
+  multiple-choice questions in the real exam. This multiple-choice bank is only for learning the
+  concepts, the modules, the commands and the English words; practise the real skills in the Labs
+  tab (an AlmaLinux 9 control node and 3 managed nodes with ansible-core 2.14).
+exam_minutes: 60
+exam_questions: 40
+passing_score: 70
+facts_note: >-
+  Official (Red Hat): performance-based, 4 hours, on RHEL 9 with Ansible (ansible-core 2.14),
+  passing score 210 of 300 points (70%). Red Hat publishes the exam objectives but no domain
+  weights; the weights here follow the number of objectives in each area. The time (60 minutes)
+  and the number of questions (40) for a timed practice session here are our choice; the real
+  exam has no questions.
+domains:
+  - { id: config, name: "Install and configure an Ansible control node", weight: 20 }
+  - { id: playbooks, name: "Plays and playbooks", weight: 25 }
+  - { id: admin, name: "Automate RHCSA tasks with Ansible modules", weight: 30 }
+  - { id: roles, name: "Roles and Content Collections", weight: 15 }
+  - { id: content, name: "Templates and Ansible Vault", weight: 10 }

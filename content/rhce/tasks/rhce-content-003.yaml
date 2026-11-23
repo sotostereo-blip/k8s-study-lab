@@ -1,0 +1,62 @@
+id: rhce-content-003
+title: A user password from Ansible Vault
+domain: content
+difficulty: 3
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+  rm -f /root/ansible/secret.yml /root/ansible/vault-pass.txt
+task: |
+  1. Create the file `/root/ansible/vault-pass.txt` with the vault password `L4b-vault-pass`
+     (mode `0600`).
+  2. Create the **encrypted** variables file `/root/ansible/secret.yml` (Ansible Vault, with
+     that password) that defines `dbadmin_password: Db-Admin-2026`.
+  3. Write and run the playbook `/root/ansible/dbadmin.yml` for the group `prod`: it loads
+     `secret.yml` and creates the user `dbadmin` whose password is `dbadmin_password`
+     (stored as a SHA-512 hash). Do not show the password in the output (`no_log`).
+     Run it with `--vault-password-file vault-pass.txt`.
+checks:
+  - name: secret.yml is encrypted with Ansible Vault and decrypts with the lab password
+    run: |
+      cd /root/ansible && head -1 secret.yml | grep -q '^\$ANSIBLE_VAULT;' &&
+      ansible-vault view --vault-password-file <(printf 'L4b-vault-pass') secret.yml 2>/dev/null |
+        grep -Eq '^dbadmin_password: *"?Db-Admin-2026"?$'
+  - name: vault-pass.txt has mode 0600
+    run: '[ "$(stat -c %a /root/ansible/vault-pass.txt)" = 600 ]'
+  - name: The user dbadmin on node3 has the password Db-Admin-2026 (SHA-512 hash)
+    run: |
+      h=$(lab-node node3 getent shadow dbadmin | cut -d: -f2) && case "$h" in '$6$'*) ;; *) exit 1;; esac &&
+      salt=$(echo "$h" | cut -d'$' -f3) &&
+      [ "$(openssl passwd -6 -salt "$salt" Db-Admin-2026)" = "$h" ]
+solution: |
+  cd /root/ansible
+  echo 'L4b-vault-pass' > vault-pass.txt && chmod 600 vault-pass.txt
+  ansible-vault create --vault-password-file vault-pass.txt secret.yml
+  #   dbadmin_password: Db-Admin-2026
+  cat > dbadmin.yml <<'YAML'
+  - name: Database admin user
+    hosts: prod
+    vars_files:
+      - secret.yml
+    tasks:
+      - name: User dbadmin
+        ansible.builtin.user:
+          name: dbadmin
+          password: "{{ dbadmin_password | password_hash('sha512') }}"
+        no_log: true
+  YAML
+  ansible-playbook --vault-password-file vault-pass.txt dbadmin.yml
+auto_solution: |
+  cd /root/ansible
+  echo 'L4b-vault-pass' > vault-pass.txt && chmod 600 vault-pass.txt
+  echo 'dbadmin_password: Db-Admin-2026' > secret.yml
+  ansible-vault encrypt --vault-password-file vault-pass.txt secret.yml >/dev/null 2>&1
+  printf '%s\n' '- hosts: prod' '  vars_files: [secret.yml]' '  tasks:' \
+    "    - ansible.builtin.user: { name: dbadmin, password: \"{{ dbadmin_password | password_hash('sha512') }}\" }" \
+    '      no_log: true' > dbadmin.yml
+  ansible-playbook --vault-password-file vault-pass.txt dbadmin.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_encrypting_content.html
+  - https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_using_encrypted_content.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/user_module.html

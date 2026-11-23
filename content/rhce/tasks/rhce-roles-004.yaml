@@ -1,0 +1,60 @@
+id: rhce-roles-004
+title: Install a collection and use its role
+domain: roles
+difficulty: 2
+minutes: 12
+environment: ansible
+setup: |
+  lab-ansible-base
+  rm -rf /root/ansible/collections/ansible_collections/labco
+task: |
+  The collection `labco.utils` is available as an archive:
+  `/opt/content/collections/labco-utils-1.2.0.tar.gz`. It has the role `banner`
+  (variables `banner_text` and `banner_owner`).
+
+  1. Create `/root/ansible/collections/requirements.yml` and install the collection from it
+     into `/root/ansible/collections`.
+  2. Write and run the playbook `/root/ansible/banner.yml` that uses the role with its
+     **fully qualified name** on the group `dev`, with
+     `banner_text: "Lab systems - authorized use only"` and `banner_owner: "Platform team"`.
+
+  Find out what the role does with `ansible-doc` or by reading its files.
+checks:
+  - name: labco.utils 1.2.0 is installed in /root/ansible/collections
+    run: |
+      cd /root/ansible && ansible-galaxy collection list -p /root/ansible/collections 2>/dev/null | grep -Eq '^labco\.utils +1\.2\.0' &&
+      grep -q 'labco-utils-1.2.0.tar.gz' /root/ansible/collections/requirements.yml
+  - name: /etc/issue.net on node1 has the banner text and the owner
+    run: |
+      t=$(lab-node node1 cat /etc/issue.net) &&
+      [ "$t" = "$(printf 'Lab systems - authorized use only\nHost: node1 - managed by Platform team')" ]
+  - name: sshd on node1 shows the banner, and the playbook uses labco.utils.banner
+    run: |
+      lab-node node1 sshd -T | grep -qx 'banner /etc/issue.net' && grep -q 'labco.utils.banner' /root/ansible/banner.yml
+solution: |
+  cd /root/ansible
+  cat > collections/requirements.yml <<'YAML'
+  collections:
+    - name: /opt/content/collections/labco-utils-1.2.0.tar.gz
+      type: file
+  YAML
+  ansible-galaxy collection install -r collections/requirements.yml -p collections
+  ansible-galaxy collection list -p collections
+  cat > banner.yml <<'YAML'
+  - name: Login banner
+    hosts: dev
+    roles:
+      - role: labco.utils.banner
+        banner_text: "Lab systems - authorized use only"
+        banner_owner: "Platform team"
+  YAML
+  ansible-playbook banner.yml
+auto_solution: |
+  cd /root/ansible
+  printf '%s\n' 'collections:' '  - name: /opt/content/collections/labco-utils-1.2.0.tar.gz' '    type: file' > collections/requirements.yml
+  ansible-galaxy collection install -r collections/requirements.yml -p collections >/dev/null 2>&1
+  printf '%s\n' '- hosts: dev' '  roles:' '    - role: labco.utils.banner' '      banner_text: "Lab systems - authorized use only"' '      banner_owner: "Platform team"' > banner.yml
+  ansible-playbook banner.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/collections_guide/collections_installing.html
+  - https://docs.ansible.com/projects/ansible/latest/collections_guide/collections_using_playbooks.html

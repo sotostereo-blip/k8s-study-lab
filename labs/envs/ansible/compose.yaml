@@ -1,0 +1,25 @@
+# Ansible (RHCE) lab: an AlmaLinux 9 control node with the web terminal and three managed nodes.
+# Every host runs systemd (privileged, host cgroup namespace, tmpfs /run, SIGRTMIN+3 to stop).
+x-host: &host
+  privileged: true
+  cgroup: host
+  tmpfs: ["/run", "/tmp"]
+  stop_signal: SIGRTMIN+3
+  stop_grace_period: 20s
+  volumes: ["lab:/lab"]
+x-node: &node
+  <<: *host
+  build: ../../ansible-node
+  image: k8s-study-lab/ansible-node:1
+services:
+  toolbox:
+    <<: *host
+    build: ../../toolbox-ansible
+    image: k8s-study-lab/toolbox-ansible:1
+    hostname: control
+    ports: ["127.0.0.1:${TERMINAL_PORT:-7681}:7681"]
+  node1: { <<: *node, hostname: node1 }
+  node2: { <<: *node, hostname: node2 }
+  node3: { <<: *node, hostname: node3 }
+volumes:
+  lab: {}

@@ -1,0 +1,34 @@
+#!/bin/bash
+# Create the lab's Ansible project /root/ansible (ansible.cfg + inventory) if it is missing.
+# Task setups run it, so every task starts from a working project (the exam gives you one too,
+# after its first task).
+d=/root/ansible
+[ -s $d/ansible.cfg ] && [ -s $d/inventory ] && exit 0
+mkdir -p $d/roles $d/collections
+cat > $d/ansible.cfg <<'CFG'
+[defaults]
+inventory = /root/ansible/inventory
+remote_user = ansible
+roles_path = /root/ansible/roles:/usr/share/ansible/roles
+collections_path = /root/ansible/collections:/usr/share/ansible/collections
+host_key_checking = False
+
+[privilege_escalation]
+become = True
+become_method = sudo
+become_user = root
+become_ask_pass = False
+CFG
+cat > $d/inventory <<'INV'
+[dev]
+node1
+
+[test]
+node2
+
+[prod]
+node3
+
+[webservers:children]
+prod
+INV

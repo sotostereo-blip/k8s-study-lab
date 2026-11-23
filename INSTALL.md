@@ -113,7 +113,8 @@ sh scripts/build_labs.sh single-node linux   # or only some (names: ls labs/envs
 | Environment | Used by |
 |---|---|
 | `single-node`, `two-node` | CKA, CKAD |
-| `secure-node` | CKS |
+| `kubeadm` | CKA (etcd, kubeadm upgrade and join) |
+| `secure-node`, `cks-node` | CKS |
 | `argocd` | CAPA (needs 6 GB of Docker memory) |
 | `istio` | Istio ICA |
 | `linux` | LFCS |
@@ -122,6 +123,7 @@ sh scripts/build_labs.sh single-node linux   # or only some (names: ls labs/envs
 | `prometheus` | Prometheus PCA |
 | `terraform` | Terraform Associate |
 | `vault` | Vault Associate |
+| `ansible` | RHCE (Ansible) |
 | `aws` | AWS SAA-C03 |
 
 ## 6. (Optional) Smoke-test one lab

@@ -17,11 +17,12 @@ Everything runs on your machine with Docker. No account, no cloud costs, your pr
 | **KCSA** — Kubernetes and Cloud Native Security Associate | 120 questions | — |
 | **CKA** — Certified Kubernetes Administrator | — | 45 tasks + mock exam (incl. Gateway API, etcd backup/restore, kubeadm upgrade and join) |
 | **CKAD** — Certified Kubernetes Application Developer | — | 27 tasks + mock exam |
-| **CKS** — Certified Kubernetes Security Specialist | — | 24 tasks + mock exam |
+| **CKS** — Certified Kubernetes Security Specialist | — | 32 tasks + mock exam (incl. kube-bench, Falco, audit logging and API server flags on a kubeadm node) |
 | **ICA** — Istio Certified Associate | 53 concept questions | 16 tasks + mock exam (k3s + Istio 1.31) |
 | **Terraform Associate (004)** — HashiCorp | 152 questions | 19 tasks (Terraform + LocalStack) |
 | **Vault Associate (003)** — HashiCorp | 64 questions | 12 tasks (real Vault 1.19 server + PostgreSQL) |
 | **LFCS** — Linux Foundation Certified System Administrator | 80 concept questions | 33 tasks + mock exam (Ubuntu servers with systemd, LVM, swap) |
+| **RHCE** — Red Hat Certified Engineer (EX294, Ansible) | 60 concept questions | 19 tasks + mock exam (AlmaLinux 9 control node + 3 managed nodes) |
 | **DCA** — Docker Certified Associate | 120 questions | 23 tasks + mock exam (Docker Engine, Swarm, registry) |
 | **GH-200** — GitHub Actions | 100 questions | 19 tasks + mock exam (Gitea Actions, GitHub compatible) |
 | **CAPA** — Certified Argo Project Associate | 100 questions | 16 tasks + mock exam (Argo CD, Rollouts, Workflows, Events) |
@@ -115,11 +116,11 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
     (you must request it in your AWS Certification account before booking).
 - **Hands-on labs**: choose a task and a real environment starts in Docker with a terminal
   **inside the browser** — a Kubernetes 1.37 cluster (k3s; 1 node, 2 nodes, with the Gateway API, with API
-  audit logging for CKS, or with Argo CD), a kubeadm cluster with real control-plane nodes you reach with `ssh`, Ubuntu servers with systemd, a Docker Engine, Gitea with
+  audit logging for CKS, or with Argo CD), a kubeadm cluster with real control-plane nodes you reach with `ssh` (with kube-bench and Falco for CKS), Ubuntu servers with systemd, an Ansible control node with three AlmaLinux 9 managed nodes, a Docker Engine, Gitea with
   Actions, a Prometheus stack, or Terraform / the AWS CLI with LocalStack, a free local AWS emulator. Solve it,
   press *Check my work*, and the app inspects the real state. Every task was verified on a real
   environment (fails before, passes after the solution). See [labs/README.md](labs/README.md).
-- **Lab mock exams** (CKA, CKAD, CKS, LFCS, DCA, GH-200, CAPA, PCA, AWS): 5, 10 or 15 tasks in one lab environment with one countdown,
+- **Lab mock exams** (CKA, CKAD, CKS, LFCS, RHCE, DCA, GH-200, CAPA, PCA, AWS): 5, 10 or 15 tasks in one lab environment with one countdown,
   graded at the end with partial credit, plus a full review with solutions. For CKA, CKAD, CKS and LFCS the
   mock exam lists **what the real exam allows** (only kubernetes.io/docs and a few other sites; LFCS: no
   websites, only man pages and /usr/share), has a notes box, and can hide the English helpers.

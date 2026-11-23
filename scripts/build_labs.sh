@@ -11,7 +11,7 @@
 set -e
 cd "$(dirname "$0")/.."
 REG="${LAB_IMAGE_REGISTRY-ghcr.io/sotostereo-blip/k8s-study-lab}"
-envs="${*:-single-node two-node secure-node argocd istio linux docker gitea prometheus terraform aws vault}"
+envs="${*:-single-node two-node secure-node cks-node argocd istio linux docker gitea prometheus terraform aws vault ansible}"
 for e in $envs; do
   f="labs/envs/$e/compose.yaml"
   [ -f "$f" ] || { echo "unknown environment: $e (see labs/envs/)"; exit 1; }
@@ -24,10 +24,19 @@ for e in $envs; do
       fi
     done
   fi
-  # the Argo CD and Istio toolboxes are built FROM the Kubernetes toolbox image
-  if { [ "$e" = argocd ] || [ "$e" = istio ]; } && ! docker image inspect k8s-study-lab/toolbox:3 >/dev/null 2>&1; then
+  # some images are built FROM other lab images (base images): build those first when missing
+  case "$e" in argocd|istio|kubeadm|cks-node) need_toolbox=1 ;; *) need_toolbox= ;; esac
+  if [ -n "$need_toolbox" ] && ! docker image inspect k8s-study-lab/toolbox:3 >/dev/null 2>&1; then
     echo "building base image k8s-study-lab/toolbox:3"
     docker compose -p k8slab -f labs/envs/single-node/compose.yaml build toolbox
+  fi
+  if [ "$e" = cks-node ] && ! docker image inspect k8s-study-lab/kubeadm-node:1 >/dev/null 2>&1; then
+    echo "building base image k8s-study-lab/kubeadm-node:1"
+    docker build -t k8s-study-lab/kubeadm-node:1 labs/kubeadm-node
+  fi
+  if [ "$e" = ansible ] && ! docker image inspect k8s-study-lab/ansible-node:1 >/dev/null 2>&1; then
+    echo "building base image k8s-study-lab/ansible-node:1"
+    docker build -t k8s-study-lab/ansible-node:1 labs/ansible-node
   fi
   docker compose -p k8slab -f "$f" pull --ignore-buildable --quiet
   if [ -n "$REG" ]; then

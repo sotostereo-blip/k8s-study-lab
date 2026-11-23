@@ -1,0 +1,62 @@
+id: cks-setup-006
+title: Secure the kubelet API
+domain: cluster-setup
+difficulty: 2
+minutes: 12
+environment: cks-node
+mock_exam: false   # needs the kubeadm node environment
+setup: |
+  ssh -n controlplane 'f=/var/lib/kubelet/config.yaml
+    sed -i "/^  anonymous:/{n;s/enabled: false/enabled: true/}" $f
+    sed -i "s/^  mode: Webhook/  mode: AlwaysAllow/" $f
+    chmod 644 $f
+    systemctl restart kubelet'
+  for i in $(seq 40); do code=$(curl -sk -o /dev/null -w '%{http_code}' https://controlplane:10250/pods); [ "$code" = 200 ] && break; sleep 3; done
+task: |
+  Anyone who can reach the node `controlplane` on port **10250** can read and change Pods
+  through the kubelet API, without any credentials. Try it from this terminal:
+  `curl -sk https://controlplane:10250/pods | head -c 300`
+
+  On `controlplane` (`ssh controlplane`), fix the kubelet configuration file
+  `/var/lib/kubelet/config.yaml` so that these kube-bench checks pass:
+
+  - `4.2.1` anonymous requests to the kubelet are **not** allowed
+  - `4.2.2` the authorization mode is **not** `AlwaysAllow` (use `Webhook`, the API server decides)
+  - `4.1.9` the config file permissions are `600` or stricter
+
+  Restart the kubelet. The node must be `Ready` again.
+checks:
+  - name: kube-bench 4.2.1 (no anonymous auth on the kubelet) is PASS
+    run: ssh -n controlplane lab-cks bench 4.2.1
+  - name: kube-bench 4.2.2 (authorization mode is not AlwaysAllow) is PASS
+    run: ssh -n controlplane lab-cks bench 4.2.2
+  - name: kube-bench 4.1.9 (config.yaml permissions 600 or stricter) is PASS
+    run: ssh -n controlplane lab-cks bench 4.1.9
+  - name: The kubelet API now answers 401 Unauthorized to a request without credentials
+    run: '[ "$(curl -sk -o /dev/null -w "%{http_code}" https://controlplane:10250/pods)" = 401 ]'
+  - name: Node controlplane is Ready
+    run: kubectl get node controlplane --no-headers | grep -qw Ready
+    guard: true
+solution: |
+  ssh controlplane
+  kube-bench run --targets node | grep -E '^\[FAIL\]'
+  vi /var/lib/kubelet/config.yaml
+  # authentication:
+  #   anonymous:
+  #     enabled: false
+  # authorization:
+  #   mode: Webhook
+  chmod 600 /var/lib/kubelet/config.yaml
+  systemctl restart kubelet
+  systemctl status kubelet --no-pager
+  exit
+  curl -sk https://controlplane:10250/pods     # Unauthorized
+auto_solution: |
+  ssh -n controlplane 'f=/var/lib/kubelet/config.yaml
+    sed -i "/^  anonymous:/{n;s/enabled: true/enabled: false/}" $f
+    sed -i "s/^  mode: AlwaysAllow/  mode: Webhook/" $f
+    chmod 600 $f; systemctl restart kubelet'
+  for i in $(seq 40); do kubectl get node controlplane --no-headers | grep -qw Ready && break; sleep 3; done
+docs:
+  - https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/
+  - https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/

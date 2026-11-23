@@ -1,0 +1,98 @@
+id: rhce-playbooks-004
+title: Users from a variables file with a loop
+domain: playbooks
+difficulty: 2
+minutes: 15
+environment: ansible
+setup: |
+  lab-ansible-base
+  cat > /root/ansible/team.yml <<'YAML'
+  team:
+    - { name: lucia, uid: 3101, role: developer }
+    - { name: omar, uid: 3102, role: developer }
+    - { name: grace, uid: 3103, role: manager }
+    - { name: ivan, uid: 3104, role: manager }
+  YAML
+task: |
+  The file `/root/ansible/team.yml` has a list `team` (name, uid, role). Write and run the
+  playbook `/root/ansible/team-users.yml` that reads this file (`vars_files`) and uses a **loop**:
+
+  - On the hosts of `dev` and `test`: create the users whose role is `developer`, with
+    their uid, and with the extra group `devs` (create the group too).
+  - On the hosts of `prod`: create the users whose role is `manager`, with their uid,
+    and with the extra group `opsmgr` (create the group too).
+
+  Do not create developers in prod or managers in dev and test.
+checks:
+  - name: lucia (3101) and omar (3102) are in devs on node1 and node2
+    run: |
+      for n in node1 node2; do
+        lab-node $n 'id -u lucia; id -u omar; id -nG lucia; id -nG omar' | tr '\n' ' ' | grep -Eq '^3101 3102 .*devs.* .*devs' || exit 1
+      done
+  - name: grace (3103) and ivan (3104) are in opsmgr on node3
+    run: lab-node node3 'id -u grace; id -u ivan; id -nG grace; id -nG ivan' | tr '\n' ' ' | grep -Eq '^3103 3104 .*opsmgr.* .*opsmgr'
+  - name: No managers on node1/node2 and no developers on node3
+    run: |
+      for n in node1 node2; do lab-node $n 'id grace || id ivan' >/dev/null 2>&1 && exit 1; done
+      lab-node node3 'id lucia || id omar' >/dev/null 2>&1 && exit 1; exit 0
+    guard: true
+  - name: The playbook uses vars_files and a loop
+    run: f=/root/ansible/team-users.yml; grep -q 'vars_files' $f && grep -Eq 'loop:|with_items:' $f
+solution: |
+  cd /root/ansible
+  cat > team-users.yml <<'YAML'
+  - name: Developers
+    hosts: dev,test
+    vars_files: [team.yml]
+    tasks:
+      - name: Group devs
+        ansible.builtin.group:
+          name: devs
+      - name: Developer accounts
+        ansible.builtin.user:
+          name: "{{ item.name }}"
+          uid: "{{ item.uid }}"
+          groups: devs
+          append: true
+        loop: "{{ team }}"
+        when: item.role == "developer"
+
+  - name: Managers
+    hosts: prod
+    vars_files: [team.yml]
+    tasks:
+      - name: Group opsmgr
+        ansible.builtin.group:
+          name: opsmgr
+      - name: Manager accounts
+        ansible.builtin.user:
+          name: "{{ item.name }}"
+          uid: "{{ item.uid }}"
+          groups: opsmgr
+          append: true
+        loop: "{{ team | selectattr('role', 'equalto', 'manager') | list }}"
+  YAML
+  ansible-playbook team-users.yml
+auto_solution: |
+  cd /root/ansible
+  cat > team-users.yml <<'YAML'
+  - hosts: dev,test
+    vars_files: [team.yml]
+    tasks:
+      - ansible.builtin.group: { name: devs }
+      - ansible.builtin.user: { name: "{{ item.name }}", uid: "{{ item.uid }}", groups: devs, append: true }
+        loop: "{{ team }}"
+        when: item.role == "developer"
+  - hosts: prod
+    vars_files: [team.yml]
+    tasks:
+      - ansible.builtin.group: { name: opsmgr }
+      - ansible.builtin.user: { name: "{{ item.name }}", uid: "{{ item.uid }}", groups: opsmgr, append: true }
+        loop: "{{ team }}"
+        when: item.role == "manager"
+  YAML
+  ansible-playbook team-users.yml >/dev/null
+docs:
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_loops.html
+  - https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_conditionals.html
+  - https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/user_module.html

@@ -1,0 +1,9 @@
+namespace: labco
+name: utils
+version: 1.2.0
+readme: README.md
+authors: ["k8s-study-lab"]
+description: Small lab collection with a role that writes a login banner
+license: ["Apache-2.0"]
+tags: [lab]
+dependencies: {}

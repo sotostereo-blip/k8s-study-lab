@@ -1,0 +1,11 @@
+# Ansible lab (control node)
+[ -f /etc/bashrc ] && . /etc/bashrc
+export EDITOR=vim
+alias ll='ls -l'
+cd /root/ansible 2>/dev/null || true
+if [ -n "$PS1" ] && [ -z "$LAB_HELLO" ]; then
+  export LAB_HELLO=1
+  echo "Control node: ansible-core, ansible.posix, community.general, rhel-system-roles."
+  echo "Managed nodes: node1 node2 node3 (user 'ansible', SSH key, sudo without password)."
+  echo "Docs: ansible-doc <module>  ·  ansible-doc -l  ·  /usr/share/ansible/roles"
+fi
