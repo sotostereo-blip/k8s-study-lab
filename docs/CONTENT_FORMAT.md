@@ -59,6 +59,28 @@ programs:                            # groups like CNCF Kubestronaut (top level 
   - { id: kubestronaut, name: Kubestronaut, certs: [kcna, kcsa, cka, ckad, cks], description: "…", url: "https://…" }
 ```
 
+## Exam discounts (`content/promotions.yaml`)
+
+Shown on the certifications in `certs` from `starts` to `ends` (both optional, YYYY-MM-DD); ended offers
+disappear by themselves. Add only offers seen on the provider's own site (`official: true`); a third-party
+claim must say in the text that it is not confirmed.
+
+```yaml
+promotions:
+  - id: lf-cyber-week-2026
+    title: Linux Foundation Black Friday / Cyber Monday 2026
+    provider: Linux Foundation
+    certs: [cka, ckad, cks]
+    offer: Save up to 65% on training, certifications and bundles.
+    code: ""                  # optional, exactly as the provider writes it
+    starts: "2026-11-27"
+    ends: "2026-12-04"
+    official: true
+    url: https://training.linuxfoundation.org/
+    notes: ["The price at checkout is the real one."]
+    checked: "2026-11-25"     # day you checked the offer
+```
+
 ## Glossary terms
 
 ```yaml

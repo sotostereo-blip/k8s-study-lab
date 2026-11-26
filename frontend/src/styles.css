@@ -414,3 +414,12 @@ table.trend td:last-child { white-space: nowrap; }
   header nav::-webkit-scrollbar { display: none; }
   header nav button { flex: 0 0 auto; }
 }
+
+/* exam discounts */
+.promo { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; font-size: 14px; border-left: 3px solid var(--ok); background: rgba(63, 185, 80, .1); }
+.promo.upcoming { border-left-color: #58a6ff; background: rgba(88, 166, 255, .1); }
+.promo-card { border: 1px solid var(--border); border-left: 3px solid var(--ok); border-radius: 8px; padding: 4px 14px; margin-bottom: 12px; background: var(--surface); }
+.promo-card.upcoming { border-left-color: #58a6ff; }
+.promo-card h3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.promo-card .badge { font-size: 12px; font-weight: normal; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); }
+.promo-card .badge.warn { border-color: #d29922; color: #d29922; }

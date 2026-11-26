@@ -161,6 +161,7 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
 | Terraform Associate (004) | ~57 multiple choice | 1 h | 70.50 + tax, no retake | — | 2 years |
 | Vault Associate (003) | ~57 multiple choice | 1 h | 70.50 + tax, no retake | — | 2 years |
 | LFCS | ~17-20 hands-on tasks | 2 h | 445, 1 free retake | — | 2 years |
+| RHCE (EX294) | ~15-20 hands-on tasks | 4 h | by country (~400-500) | current RHCSA | 3 years |
 | DCA | 55 (13 MC + 42 DOMC) | 90 min | 199, no retake | — | 2 years |
 | GH-200 | ~60-75 multiple choice | 100 min | by country (~99 in the US) | — | 2 years |
 | CAPA | ~60 multiple choice | 90 min | 250, 1 free retake | — | 2 years |
@@ -172,6 +173,13 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
 "~" means the provider does not publish the number. More detail (passing score, renewal, what the price
 includes, official link) is in the **Real exam** tab of each certification and in `content/certifications.yaml`.
 Prices change: check the official page before you pay.
+
+**Discounts.** Current and upcoming exam offers are in `content/promotions.yaml`. The app shows them as a
+banner on every page of the certifications they apply to, with the details in the **Real exam** tab, and hides
+them by itself when they end. Black Friday / Cyber Monday 2026 (checked 2026-11-25): the Linux Foundation
+sale runs November 27 - December 4 (up to 65% off; KCNA, KCSA, CKA, CKAD, CKS, ICA, CAPA, PCA, LFCS).
+HashiCorp, Red Hat, Mirantis, GitHub, Microsoft and Google Cloud show no exam discount on their official pages.
+After you pass an AWS exam you get 50% off the next one.
 
 ## Settings (`.env`)
 

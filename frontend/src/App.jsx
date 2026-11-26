@@ -92,6 +92,7 @@ export default function App() {
       <main className={current === 'labs' ? 'wide' : ''}>
         {error && <p className="error">Cannot reach the API: {error}. Is the backend running on port 8000?</p>}
         {current !== 'path' && <Reminders path={path} onOpen={() => setTab('path')} />}
+        {cert && current !== 'path' && current !== 'real-exam' && <PromoBanner cert={cert} onOpen={cert.official ? () => setTab('real-exam') : null} />}
         {current === 'path' && <PathMap path={path} onChange={setPath} onStudy={chooseCert} />}
         {cert && current === 'plan' && <Plan key={cert.id} cert={cert} onGo={go} />}
         {exam && current === 'dashboard' && <Dashboard key={exam.id} exam={exam} cert={cert} onGo={go} />}
@@ -234,6 +235,47 @@ function Dashboard({ exam, cert, onGo }) {
   )
 }
 
+/* ---------- Exam discounts (content/promotions.yaml) ---------- */
+
+const fmtDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+
+function promoWhen(p) {
+  if (p.status === 'upcoming') return `starts ${fmtDay(p.starts)}${p.ends ? `, ends ${fmtDay(p.ends)}` : ''}`
+  return p.ends ? `until ${fmtDay(p.ends)}` : 'no end date'
+}
+
+function PromoBanner({ cert, onOpen }) {
+  const p = cert.promotions?.find((x) => x.official)
+  if (!p) return null
+  return (
+    <p className={`promo ${p.status}`}>
+      <span>🏷️ <b>{p.title}</b> ({promoWhen(p)}): {p.offer.split('. ')[0].replace(/\.$/, '')}.
+        {p.code && <> Code <code>{p.code}</code>.</>}</span>
+      {onOpen ? <button className="link" onClick={onOpen}>details</button>
+        : <a href={p.url} target="_blank" rel="noreferrer">official page</a>}
+    </p>
+  )
+}
+
+function Promotions({ cert }) {
+  if (!cert.promotions?.length) return null
+  return (
+    <>
+      <h2>Discounts now</h2>
+      {cert.promotions.map((p) => (
+        <div key={p.id} className={`promo-card ${p.status}`}>
+          <h3>{p.title} <span className="badge">{p.status === 'active' ? 'running now' : 'coming soon'}</span>
+            {!p.official && <span className="badge warn">not confirmed by {p.provider}</span>}</h3>
+          <p><EnglishText text={p.offer} /></p>
+          <p className="sub">{promoWhen(p)}{p.code ? <> · code <code>{p.code}</code></> : ''} · checked {fmtDay(p.checked)} ·{' '}
+            <a href={p.url} target="_blank" rel="noreferrer">{p.official ? 'official page' : 'source'}</a></p>
+          {p.notes.length > 0 && <ul>{p.notes.map((x) => <li key={x}><EnglishText text={x} /></li>)}</ul>}
+        </div>
+      ))}
+    </>
+  )
+}
+
 /* ---------- Real exam facts ---------- */
 
 function RealExam({ cert }) {
@@ -266,6 +308,7 @@ function RealExam({ cert }) {
       <table>
         <tbody>{rows.map(([k, v]) => <tr key={k}><th>{k}</th><td><EnglishText text={v} /></td></tr>)}</tbody>
       </table>
+      <Promotions cert={cert} />
       {o.includes.length > 0 && (<><h2>What you get when you pay</h2><ul>{o.includes.map((x) => <li key={x}><EnglishText text={x} /></li>)}</ul></>)}
       {o.notes.length > 0 && (<><h2>Good to know</h2><ul>{o.notes.map((x) => <li key={x}><EnglishText text={x} /></li>)}</ul></>)}
       <p className="facts-note">ℹ️ Checked in {o.checked}. Prices, rules and question counts change: check the{' '}

@@ -231,6 +231,31 @@ class Program(BaseModel):
     url: str = Field(pattern=r"^https://")
 
 
+class Promotion(BaseModel):
+    """A time-limited discount on exams (content/promotions.yaml), shown while it is current."""
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^[a-z0-9-]+$")
+    title: str                          # "Linux Foundation Cyber Monday 2026"
+    provider: str
+    certs: list[str] = Field(min_length=1)   # certification ids it applies to
+    offer: str                          # what you get, in simple English
+    code: str = ""                      # discount code, if the provider publishes one
+    starts: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")   # None = already running
+    ends: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")     # None = no end date
+    official: bool                      # True only when the provider's own site shows it
+    url: str = Field(pattern=r"^https://")
+    notes: list[str] = []
+    checked: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")   # day the offer was checked
+
+    def status(self, today: str) -> str | None:
+        """'active', 'upcoming' or None (ended). Dates are ISO strings, so they compare as text."""
+        if self.ends and today > self.ends:
+            return None
+        if self.starts and today < self.starts:
+            return "upcoming"
+        return "active"
+
+
 class InterviewCategory(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-z]+$")
@@ -287,6 +312,7 @@ class Library(BaseModel):
     interview_questions: dict[str, InterviewQuestion] = {}
     phrase_groups: list[PhraseGroup] = []
     programs: list[Program] = []
+    promotions: list[Promotion] = []
     errors: list[str] = []
 
     def tasks_for(self, track_id: str) -> list[LabTask]:
@@ -510,6 +536,21 @@ def load_library(content_dir: Path, strict: bool = True) -> Library:
         for r in pr.certs:
             if r not in cert_ids:
                 errors.append(f"certifications.yaml: program {pr.id}: unknown certification '{r}'")
+    promotions: list[Promotion] = []
+    ppath = content_dir / "promotions.yaml"
+    if ppath.exists():
+        for raw in _read(ppath).get("promotions", []) or []:
+            try:
+                pr = Promotion(**raw)
+            except Exception as e:
+                errors.append(f"promotions.yaml: {raw.get('id', '?')}: {e}")
+                continue
+            for r in pr.certs:
+                if r not in cert_ids:
+                    errors.append(f"promotions.yaml: {pr.id}: unknown certification '{r}'")
+            if pr.starts and pr.ends and pr.starts > pr.ends:
+                errors.append(f"promotions.yaml: {pr.id}: starts is after ends")
+            promotions.append(pr)
     for t in glossary.values():
         for c in t.certs:
             if cert_ids and c not in cert_ids:
@@ -525,4 +566,4 @@ def load_library(content_dir: Path, strict: bool = True) -> Library:
     return Library(errors=errors, exams=exams, questions=questions, glossary=glossary, tracks=tracks, tasks=tasks,
                    vocabulary=vocabulary, certifications=certifications,
                    interview_categories=interview_categories, interview_questions=interview_questions,
-                   phrase_groups=phrase_groups, programs=programs)
+                   phrase_groups=phrase_groups, programs=programs, promotions=promotions)

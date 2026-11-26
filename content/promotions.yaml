@@ -1,0 +1,40 @@
+# Discounts on exams. The app shows an offer on the certifications it lists while it is current
+# (`starts`/`ends`, YYYY-MM-DD; ended offers disappear by themselves) and sorts official offers first.
+# Add only offers you checked on the provider's own site (`official: true`), or say clearly that a
+# third-party claim is not confirmed. Set `checked` to the day you checked the page.
+#
+# Black Friday / Cyber Monday 2026, checked 2026-11-25:
+#   Linux Foundation: official sale, November 27 - December 4, 2026 (below).
+#   HashiCorp (Terraform, Vault), Red Hat (RHCE), Mirantis (DCA), GitHub (GH-200), Microsoft (AZ-104),
+#   Google Cloud (ACE): no exam discount on the official pages. Red Hat has 50% off an OpenShift AI
+#   course until 2026-12-31, but nothing on exams.
+promotions:
+  - id: lf-cyber-week-2026
+    title: Linux Foundation Black Friday / Cyber Monday 2026
+    provider: Linux Foundation
+    certs: [kcna, kcsa, cka, ckad, cks, ica, capa, pca, lfcs]
+    offer: >-
+      Save up to 65% on Linux Foundation training, certifications and bundles. The official page
+      gives the dates but not the exact price of each exam yet.
+    starts: "2026-11-27"
+    ends: "2026-12-04"
+    official: true
+    url: https://training.linuxfoundation.org/
+    notes:
+      - The code and the final prices appear on the Linux Foundation site when the sale starts. The price at checkout is the real one.
+      - Compare one exam with a bundle (for example CKA + CKS, or the five Kubestronaut exams) before you buy. Bundles usually save the most per exam.
+      - You have 12 months to schedule the exam after you buy it, so you can buy now and take the exam later.
+      - Coupon websites list codes such as DCUBE30 (30% off). The Linux Foundation has not confirmed them, and they are smaller than the official sale.
+    checked: "2026-11-25"
+  - id: aws-next-exam-50
+    title: AWS 50% voucher for your next exam
+    provider: Amazon Web Services
+    certs: [saa]
+    offer: >-
+      When you pass an AWS Certification exam, you get a voucher for 50% off your next AWS exam or
+      your recertification. This is a permanent benefit, not a Black Friday sale.
+    official: true
+    url: https://aws.amazon.com/certification/benefits/
+    notes:
+      - The voucher is in your AWS Certification account (Benefits) after you pass.
+    checked: "2026-11-25"

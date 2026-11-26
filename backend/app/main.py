@@ -537,9 +537,18 @@ def create_app(content_dir: Path | None = None, db_path: Path | None = None,
 
     @app.get("/api/certifications")
     def certifications(today: date | None = None):
-        ages = {r["id"]: r for r in facts.report(lib.certifications, today or date.today())}
-        return [c.model_dump() | ({"facts_age_months": ages[c.id]["months"], "facts_stale": ages[c.id]["stale"]}
-                                  if c.id in ages else {}) for c in lib.certifications]
+        day = today or date.today()
+        ages = {r["id"]: r for r in facts.report(lib.certifications, day)}
+
+        def promos(cert_id: str) -> list[dict]:
+            # current and upcoming offers only; ended ones disappear by themselves
+            out = [p.model_dump(exclude={"certs"}) | {"status": s} for p in lib.promotions
+                   if cert_id in p.certs and (s := p.status(day.isoformat()))]
+            return sorted(out, key=lambda p: (p["status"] != "active", not p["official"]))
+
+        return [c.model_dump() | {"promotions": promos(c.id)}
+                | ({"facts_age_months": ages[c.id]["months"], "facts_stale": ages[c.id]["stale"]} if c.id in ages else {})
+                for c in lib.certifications]
 
     def get_track(track_id: str):
         if track_id not in lib.tracks:

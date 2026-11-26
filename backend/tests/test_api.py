@@ -326,6 +326,27 @@ def test_certifications_resolve(client):
             assert data["tasks"] and all(t["id"].startswith(c["track"] + "-") for t in data["tasks"])
 
 
+def test_promotions_follow_their_dates():
+    from app.content import Promotion
+    p = Promotion(id="x", title="Sale", provider="P", certs=["cka"], offer="50% off", starts="2026-11-27",
+                  ends="2026-12-04", official=True, url="https://example.com/", checked="2026-11-25")
+    assert p.status("2026-11-25") == "upcoming"
+    assert p.status("2026-11-27") == "active" and p.status("2026-12-04") == "active"
+    assert p.status("2026-12-05") is None
+    forever = p.model_copy(update={"starts": None, "ends": None})
+    assert forever.status("2030-01-01") == "active"
+
+
+def test_certifications_show_current_promotions(client):
+    def promos(day):
+        return {c["id"]: c["promotions"] for c in client.get(f"/api/certifications?today={day}").json()}
+    for day in ("2026-11-25", "2027-06-01"):
+        for ps in promos(day).values():
+            assert all(p["status"] in ("active", "upcoming") and (not p["ends"] or p["ends"] >= day) for p in ps)
+            # official offers first, running before coming soon
+            assert ps == sorted(ps, key=lambda p: (p["status"] != "active", not p["official"]))
+
+
 def test_certifications_have_real_exam_facts(client):
     certs = client.get("/api/certifications").json()
     for c in certs:
