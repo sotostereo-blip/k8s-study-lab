@@ -3,29 +3,33 @@
 # Add only offers you checked on the provider's own site (`official: true`), or say clearly that a
 # third-party claim is not confirmed. Set `checked` to the day you checked the page.
 #
-# Black Friday / Cyber Monday 2026, checked 2026-11-25:
+# Black Friday / Cyber Monday 2026, checked 2026-11-25 (Linux Foundation codes and prices 2026-11-28):
 #   Linux Foundation: official sale, November 27 - December 4, 2026 (below).
 #   HashiCorp (Terraform, Vault), Red Hat (RHCE), Mirantis (DCA), GitHub (GH-200), Microsoft (AZ-104),
 #   Google Cloud (ACE): no exam discount on the official pages. Red Hat has 50% off an OpenShift AI
 #   course until 2026-12-31, but nothing on exams.
 promotions:
   - id: lf-cyber-week-2026
-    title: Linux Foundation Black Friday / Cyber Monday 2026
+    title: Linux Foundation Black Friday & Cyber Week 2026
     provider: Linux Foundation
     certs: [kcna, kcsa, cka, ckad, cks, ica, capa, pca, lfcs]
     offer: >-
-      Save up to 65% on Linux Foundation training, certifications and bundles. The official page
-      gives the dates but not the exact price of each exam yet.
+      50% off every single exam with code BFCM26CC: KCNA, KCSA, ICA, CAPA and PCA cost USD 125
+      (not 250); CKA, CKAD, CKS and LFCS cost USD 223 (not 445). Exam bundles are 60% off.
+    code: BFCM26CC
     starts: "2026-11-27"
     ends: "2026-12-04"
     official: true
-    url: https://training.linuxfoundation.org/
+    url: https://training.linuxfoundation.org/cyber-week-2026/
     notes:
-      - The code and the final prices appear on the Linux Foundation site when the sale starts. The price at checkout is the real one.
-      - Compare one exam with a bundle (for example CKA + CKS, or the five Kubestronaut exams) before you buy. Bundles usually save the most per exam.
+      - "Exam bundles, 60% off with code BFCM26BUN: CKA + CKS USD 330 (not 825), KCNA + CKA USD 258 (not 645), KCSA + CKS USD 258 (not 645)."
+      - "Kubestronaut bundle (KCNA, KCSA, CKA, CKAD, CKS, CKNE), 50% off with code BFCM26K8S: USD 998 (not 1995)."
+      - "Power bundles (exams + companion courses), 60% off with code BFCM26PBUN: for example CKA + CKS + 2 courses USD 516 (not 1290)."
+      - "Two exams in a bundle cost less than two single exams: CKA + CKS is USD 330, but two single exams cost USD 446."
+      - The sale ends on December 4, 2026 at 23:59 UTC. One code per purchase, new purchases only. The price at checkout is the real one.
       - You have 12 months to schedule the exam after you buy it, so you can buy now and take the exam later.
-      - Coupon websites list codes such as DCUBE30 (30% off). The Linux Foundation has not confirmed them, and they are smaller than the official sale.
-    checked: "2026-11-25"
+      - Every Cyber Week purchase also gets a USD 100 voucher by email before December 31, 2026, to use from January 1 to October 31, 2027.
+    checked: "2026-11-28"
   - id: aws-next-exam-50
     title: AWS 50% voucher for your next exam
     provider: Amazon Web Services
