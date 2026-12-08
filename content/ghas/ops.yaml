@@ -1,0 +1,267 @@
+domain: ops
+questions:
+  - id: ghas-ops-001
+    difficulty: 1
+    type: single
+    question: "A code scanning alert for SQL injection shows the tag `CWE-89`. What does a CWE identifier describe?"
+    options:
+      - id: a
+        text: "One specific vulnerability in one version of one product"
+        why: "That is a CVE identifier. A CVE names one real vulnerability, not a general class of mistakes."
+      - id: b
+        text: "A general type of software weakness, such as SQL injection"
+      - id: c
+        text: "An advisory record in the GitHub Advisory Database"
+        why: "That is a GHSA identifier, in the form `GHSA-xxxx-xxxx-xxxx`."
+      - id: d
+        text: "The probability that a vulnerability will be exploited soon"
+        why: "That is the EPSS score, a number between 0 and 1 from FIRST. It is not a weakness type."
+    answer: [b]
+    explanation: |
+      CWE (Common Weakness Enumeration) is a list of weakness types. `CWE-89` means
+      "SQL injection" in any product. A CVE names one real vulnerability in one product,
+      a GHSA ID names an advisory in the GitHub Advisory Database, and EPSS estimates how
+      likely exploitation is. CodeQL queries are tagged with CWEs, and GitHub uses the CVSS
+      scores of CVEs with the same CWE to calculate a query's security severity.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning-alerts
+      - https://docs.github.com/en/code-security/concepts/vulnerability-reporting-and-management/github-advisory-database
+    glossary: [ghas-cwe, cve, ghas-epss, ghas-advisory-database]
+
+  - id: ghas-ops-002
+    difficulty: 2
+    type: single
+    question: "A repository has 30 code scanning alerts, all in files under `test/fixtures/`. The auditors want a record of why they were closed. What is the best way to handle them?"
+    options:
+      - id: a
+        text: "Filter the alert list, select the alerts, and bulk dismiss them as \"Used in tests\" with a comment"
+      - id: b
+        text: "Delete the code scanning analyses for the branch, so the alerts disappear"
+        why: "Deleting analyses removes data instead of documenting a decision. Auditors would see no reason."
+      - id: c
+        text: "Open a repository security advisory that lists the 30 alerts and close it"
+        why: "Repository security advisories are for vulnerabilities in your project that you disclose to users, not for triaging scan results."
+      - id: d
+        text: "Create a Dependabot auto-triage rule that dismisses alerts in the test folder"
+        why: "Auto-triage rules work on Dependabot alerts only. They cannot dismiss code scanning alerts."
+    answer: [a]
+    explanation: |
+      You can filter code scanning alerts and dismiss many of them at once from the alert
+      list. Pick the right reason (False positive, Used in tests, or Won't fix) and add a
+      comment. The comment goes into the alert timeline and the REST API
+      (`dismissed_comment`), so it can be used as justification in audits and reports.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/resolve-alerts
+    glossary: [ghas-code-security]
+
+  - id: ghas-ops-003
+    difficulty: 2
+    type: single
+    question: "An organization wants to block pull requests to `main` if CodeQL finds a new security alert of high or critical severity. What should it configure?"
+    options:
+      - id: a
+        text: "A push protection setting in the organization's security configuration"
+        why: "Push protection blocks secrets during a push. It does not look at code scanning results."
+      - id: b
+        text: "A dependency review rule with `fail-on-severity: high` in a workflow"
+        why: "The dependency-review-action checks vulnerable dependencies, not CodeQL alerts in your own code."
+      - id: c
+        text: "A required status check named \"CodeQL\" in a classic branch protection rule"
+        why: "A status check only checks that the analysis ran and passed. It cannot set a security severity threshold the way the ruleset rule can."
+      - id: d
+        text: "A branch ruleset with \"Require code scanning results\" and a security alerts threshold"
+    answer: [d]
+    explanation: |
+      Code scanning merge protection is a rule in a ruleset. In the UI it is "Require code
+      scanning results" (in the REST API, the `code_scanning` rule). For each tool you set two
+      thresholds: alerts (None, Errors, Errors and Warnings, All) and security alerts (None,
+      Critical, High or higher, Medium or higher, All). Choose "High or higher" here.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/set-merge-protection
+      - https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets
+    glossary: [ghas-codeql, ghas-code-security]
+
+  - id: ghas-ops-004
+    difficulty: 2
+    type: single
+    question: "A team uses CodeQL default setup. It wants more security queries and accepts a few more false positives. It does not want to write a workflow. Which query suite should it choose?"
+    options:
+      - id: a
+        text: "`security-and-quality`, which adds maintainability and reliability queries"
+        why: "This suite is only available with advanced setup, and the extra queries are about code quality, not security."
+      - id: b
+        text: "`security-extended`, which the default setup page calls \"Extended\""
+      - id: c
+        text: "`default`, which is already the largest suite for security queries"
+        why: "`default` is the smallest suite. It has only highly precise queries with few false positives."
+      - id: d
+        text: "A custom `.qls` suite file stored in the `.github` folder"
+        why: "Custom query suites need advanced setup with a workflow, which the team does not want."
+    answer: [b]
+    explanation: |
+      `security-extended` includes all `default` queries plus queries with slightly lower
+      precision and severity, so it may give more false positives. Default setup can use it
+      (it is shown as "Extended"). `security-and-quality` and custom suites need advanced setup.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-query-suites
+    glossary: [ghas-query-suite, ghas-default-setup, ghas-codeql]
+
+  - id: ghas-ops-005
+    difficulty: 3
+    type: single
+    question: "A CodeQL workflow uses `config-file: ./.github/codeql/codeql-config.yml`, which lists some query packs. You want to run one more pack, `octo-org/extra-queries`, without losing the packs in the file. What do you add to the `init` step?"
+    options:
+      - id: a
+        text: "`packs: octo-org/extra-queries`"
+        why: "Without a `+` prefix, the packs in the workflow replace the packs in the configuration file."
+      - id: b
+        text: "`queries: security-extended,octo-org/extra-queries`"
+        why: "This changes the query suite. A pack name in `queries` also replaces the queries from the file, because there is no `+` prefix."
+      - id: c
+        text: "`packs: +octo-org/extra-queries`"
+      - id: d
+        text: "`tools: octo-org/extra-queries`"
+        why: "`tools` selects the CodeQL bundle (the CLI version). It does not add query packs."
+    answer: [c]
+    explanation: |
+      When you use a configuration file, `packs` and `queries` in the workflow replace the
+      values in the file. To combine them, start the workflow value with `+`, for example
+      `packs: +scope/pack1`. If you analyze several languages, list packs per language in the
+      configuration file instead.
+    docs:
+      - https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options
+      - https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/scan-from-the-command-line/publish-and-use-packs
+    glossary: [ghas-codeql, ghas-advanced-setup]
+
+  - id: ghas-ops-006
+    difficulty: 2
+    type: single
+    question: "The security team wants developers in 40 repositories to fix all cross-site scripting alerts by the end of the quarter. It wants one place to track progress and a named contact for questions. What should it use?"
+    options:
+      - id: a
+        text: "A security campaign created from the code scanning alerts in security overview"
+      - id: b
+        text: "A Dependabot auto-triage rule that opens pull requests for the alerts"
+        why: "Auto-triage rules work on Dependabot alerts for dependencies, not on code scanning alerts in your own code."
+      - id: c
+        text: "A ruleset that blocks every push until the alerts are closed"
+        why: "Rulesets protect branches. They do not group alerts, set a target date, or track progress."
+      - id: d
+        text: "A private repository security advisory in each of the 40 repositories"
+        why: "Advisories are for disclosing a vulnerability in your project. They do not organize remediation of many alerts."
+    answer: [a]
+    explanation: |
+      Security campaigns group alerts so you can share them with developers and fix them
+      together. A campaign has a due date and a point of contact. For code scanning alerts,
+      Copilot Autofix suggests fixes automatically. Campaigns support code scanning alerts and
+      (in public preview) secret scanning alerts on the default branch.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/security-at-scale/about-security-campaigns
+    glossary: [ghas-campaign, ghas-security-overview, ghas-autofix]
+
+  - id: ghas-ops-007
+    difficulty: 2
+    type: single
+    question: "Developers often dismiss code scanning alerts as \"Won't fix\". The security team wants every dismissal to be reviewed first. What should an organization owner turn on?"
+    options:
+      - id: a
+        text: "Delegated bypass for push protection in the security configuration"
+        why: "Delegated bypass controls who can push secrets that push protection blocks. It does not control code scanning dismissals."
+      - id: b
+        text: "The \"Require code scanning results\" rule in a branch ruleset"
+        why: "This rule blocks merges with new alerts. It does not stop someone from dismissing an existing alert."
+      - id: c
+        text: "A CODEOWNERS file that lists the security team for every path"
+        why: "CODEOWNERS requests reviews on pull requests. Alert dismissals do not go through pull requests."
+      - id: d
+        text: "\"Prevent direct alert dismissals\" for code scanning in a security configuration"
+    answer: [d]
+    explanation: |
+      This is delegated alert dismissal. With "Prevent direct alert dismissals" enabled,
+      developers cannot dismiss an alert directly. They create a dismissal request, and a
+      reviewer (for example a security manager, or a custom role with "Review code scanning
+      alert dismissal requests") approves or denies it. If the configuration is enforced,
+      repositories cannot turn it off.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/enable-delegated-alert-dismissal
+    glossary: [ghas-security-configuration, ghas-security-manager]
+
+  - id: ghas-ops-008
+    difficulty: 2
+    type: multiple
+    question: "Secret scanning finds a valid cloud access key that was pushed to a private repository last week. What should you do? (Choose two.)"
+    options:
+      - id: a
+        text: "Delete the file in a new commit; the alert then closes by itself"
+        why: "Secret scanning does not close alerts when the secret is removed. The key is also still in the Git history and still works."
+      - id: b
+        text: "Revoke the key at the provider and give services a new key"
+      - id: c
+        text: "Close the alert as \"False positive\", because the code no longer uses it"
+        why: "The secret is real, so this reason is wrong and hides the incident from reports."
+      - id: d
+        text: "Check the provider's logs for activity, then close the alert as \"Revoked\""
+    answer: [b, d]
+    explanation: |
+      A secret that was committed is compromised, even after you delete it. First revoke or
+      rotate it and update the services that use it. Then check the provider's security
+      logs for misuse. Secret scanning does not close alerts on its own, so close the alert
+      with the right reason ("Revoked") and a comment for the audit trail.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-secret-scanning-alerts/resolving-alerts
+      - https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret
+    glossary: [ghas-secret-protection, ghas-validity-check]
+
+  - id: ghas-ops-009
+    difficulty: 3
+    type: single
+    question: "An organization uses a Dependabot auto-triage rule to dismiss low-severity alerts in development dependencies. Which statement about these auto-dismissed alerts is true?"
+    options:
+      - id: a
+        text: "They are deleted, so they no longer appear in the API or the audit log"
+        why: "Auto-dismissed alerts are kept. The activity shows in webhooks, the REST and GraphQL APIs, and the audit log."
+      - id: b
+        text: "They stay dismissed forever, even if the package moves to production"
+        why: "They can reopen automatically when metadata changes, for example when the scope changes from development to production."
+      - id: c
+        text: "They are closed with the reason `auto-dismiss` and can be filtered and reopened"
+      - id: d
+        text: "They send a notification first and are dismissed after 7 days"
+        why: "Rules run before notifications are sent, so auto-dismissed alerts do not create notification noise."
+    answer: [c]
+    explanation: |
+      Auto-triage rules can automatically dismiss or snooze Dependabot alerts, using
+      metadata such as severity, package name, scope, or CWE. Dismissed alerts get the
+      `resolution:auto-dismiss` close reason, so you can filter for them and reopen them.
+      They reopen automatically if relevant metadata changes. This keeps the decision
+      documented and auditable.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-auto-triage-rules
+    glossary: [ghas-auto-triage, ghas-dependabot-alert]
+
+  - id: ghas-ops-010
+    difficulty: 1
+    type: multiple
+    question: "A company wants to \"shift left\": stop problems before they reach the default branch. Which features help with this? (Choose two.)"
+    options:
+      - id: a
+        text: "Push protection, which blocks pushes that contain supported secrets"
+      - id: b
+        text: "Security overview, which shows alert trends for the organization"
+        why: "Security overview helps you see and prioritize risk, but it does not stop a change before it is merged."
+      - id: c
+        text: "Dependabot alerts, which report vulnerable dependencies on the default branch"
+        why: "Dependabot alerts are raised after the vulnerable dependency is already in the default branch."
+      - id: d
+        text: "Dependency review, which shows risky dependency changes in a pull request"
+    answer: [a, d]
+    explanation: |
+      Shift-left means finding problems as early as possible. Push protection stops a secret
+      before it is in the repository. Dependency review (and the dependency-review-action)
+      shows vulnerable or unwanted dependencies in a pull request before merge. Code scanning
+      on pull requests is another pre-merge check. Dependabot alerts and security overview
+      are useful, but they work on code that is already merged.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/secret-security/push-protection
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review
+    glossary: [ghas-push-protection, ghas-dependency-review]

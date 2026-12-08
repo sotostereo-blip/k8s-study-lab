@@ -1,0 +1,143 @@
+# GitHub Advanced Security glossary (GH-500). Shown when you click a highlighted term.
+terms:
+- id: ghas-advanced-security
+  term: "GitHub Advanced Security (GHAS)"
+  match: [GitHub Advanced Security, GHAS]
+  definition: "The group of paid GitHub security products, sold as two parts: GitHub Secret Protection and GitHub Code Security. Many features are free on public repositories."
+  es: "Conjunto de productos de seguridad de pago de GitHub."
+- id: ghas-secret-protection
+  term: "GitHub Secret Protection"
+  match: [Secret Protection, secret scanning]
+  definition: "The GitHub product that finds secrets (tokens, keys, passwords) in a repository and blocks new ones with push protection. Its old name was secret scanning."
+  es: "Producto de GitHub que detecta y bloquea secretos en el código."
+- id: ghas-code-security
+  term: "GitHub Code Security"
+  match: [Code Security, code scanning]
+  definition: "The GitHub product that finds security problems in source code (code scanning with CodeQL or other tools), plus dependency review and security campaigns."
+  es: "Producto de GitHub que analiza el código en busca de vulnerabilidades."
+- id: ghas-push-protection
+  term: "Push protection"
+  match: [push protection]
+  definition: "A Secret Protection feature that blocks a push when it contains a supported secret. The developer must remove the secret or give a reason to bypass the block."
+  es: "Bloqueo de un push que contiene un secreto."
+- id: ghas-delegated-bypass
+  term: "Delegated bypass"
+  match: [delegated bypass]
+  definition: "A push protection setting where developers cannot bypass a block on their own. They send a bypass request, and chosen reviewers approve or deny it."
+  es: "Omisión delegada: otra persona aprueba saltarse el bloqueo."
+- id: ghas-custom-pattern
+  term: "Custom pattern"
+  match: [custom pattern, custom patterns]
+  definition: "A regular expression you define so Secret Protection also finds secrets that are special to your organization, like internal token formats."
+  es: "Patrón personalizado (regex) para detectar secretos propios."
+- id: ghas-validity-check
+  term: "Validity check"
+  match: [validity check, validity checks]
+  definition: "A Secret Protection feature that asks the secret's provider if a found secret is still active, so you can fix live secrets first."
+  es: "Comprobación de si un secreto sigue activo."
+- id: ghas-codeql
+  term: "CodeQL"
+  match: [CodeQL]
+  definition: "GitHub's code analysis engine. It turns code into a database and runs queries on it to find vulnerabilities and errors."
+  es: "Motor de análisis de código de GitHub basado en consultas."
+- id: ghas-query-suite
+  term: "CodeQL query suite"
+  match: [query suite, query suites, security-extended, security-and-quality]
+  definition: "A named set of CodeQL queries. `default` has few false positives; `security-extended` adds more security queries; `security-and-quality` also adds code quality queries."
+  es: "Conjunto con nombre de consultas de CodeQL."
+- id: ghas-sarif
+  term: "SARIF"
+  match: [SARIF]
+  definition: "Static Analysis Results Interchange Format: a JSON format for analysis results. Third-party tools upload SARIF files to show their alerts in code scanning."
+  es: "Formato JSON estándar para resultados de análisis estático."
+- id: ghas-default-setup
+  term: "Default setup (code scanning)"
+  match: [default setup]
+  definition: "The easy way to turn on CodeQL code scanning: GitHub chooses the languages, queries and schedule for you, with no workflow file in the repository."
+  es: "Configuración automática de code scanning sin archivo de workflow."
+- id: ghas-advanced-setup
+  term: "Advanced setup (code scanning)"
+  match: [advanced setup]
+  definition: "A CodeQL workflow file in the repository that you can edit: build steps, languages, query suites, matrix, triggers and schedule."
+  es: "Configuración avanzada de code scanning con un workflow editable."
+- id: ghas-autofix
+  term: "Copilot Autofix"
+  match: [Copilot Autofix, autofix]
+  definition: "A Code Security feature that suggests a code change to fix a code scanning alert. A person reviews the suggestion before it is merged."
+  es: "Sugerencia automática de corrección para una alerta."
+- id: ghas-dependabot-alert
+  term: "Dependabot alert"
+  match: [Dependabot alert, Dependabot alerts]
+  definition: "An alert GitHub creates when a dependency in the dependency graph has a known vulnerability from the GitHub Advisory Database."
+  es: "Alerta por una dependencia con una vulnerabilidad conocida."
+- id: ghas-security-update
+  term: "Dependabot security update"
+  match: [Dependabot security update, Dependabot security updates, security update, security updates]
+  definition: "A pull request that Dependabot opens to update a vulnerable dependency to the smallest version that fixes the vulnerability."
+  es: "Pull request automático que actualiza una dependencia vulnerable."
+- id: ghas-version-update
+  term: "Dependabot version update"
+  match: [Dependabot version update, Dependabot version updates, version updates]
+  definition: "Pull requests that keep dependencies on the latest version, even with no vulnerability. They are configured in `.github/dependabot.yml`."
+  es: "Actualizaciones de versión programadas en dependabot.yml."
+- id: ghas-auto-triage
+  term: "Dependabot auto-triage rules"
+  match: [auto-triage rule, auto-triage rules]
+  definition: "Rules that automatically dismiss, snooze or open pull requests for Dependabot alerts that match conditions like severity, scope or package."
+  es: "Reglas que clasifican automáticamente alertas de Dependabot."
+- id: ghas-dependency-graph
+  term: "Dependency graph"
+  match: [GitHub dependency graph, dependency submission API]
+  definition: "GitHub's list of a repository's dependencies, built from manifest and lock files or sent by the dependency submission API."
+  es: "Grafo de dependencias de un repositorio."
+- id: ghas-dependency-review
+  term: "Dependency review"
+  match: [dependency review, dependency-review-action]
+  definition: "A pull request check that shows which dependencies change and their vulnerabilities and licenses. The dependency review action can fail the pull request."
+  es: "Revisión de cambios de dependencias en un pull request."
+- id: ghas-advisory-database
+  term: "GitHub Advisory Database"
+  match: [GitHub Advisory Database, GHSA]
+  definition: "GitHub's public database of known vulnerabilities in open source packages. Each advisory has a GHSA id and often a CVE id."
+  es: "Base de datos pública de vulnerabilidades de GitHub."
+- id: ghas-repo-advisory
+  term: "Repository security advisory"
+  match: [repository security advisory, repository security advisories, security advisory, security advisories]
+  definition: "A private place where maintainers discuss, fix and then publish a vulnerability in their own project, and can request a CVE id."
+  es: "Aviso de seguridad privado de un repositorio."
+- id: ghas-cwe
+  term: "CWE"
+  match: [CWE, CWEs]
+  definition: "Common Weakness Enumeration: a list of types of software weakness (like CWE-79, cross-site scripting). Code scanning alerts link to CWEs."
+  es: "Catálogo de tipos de debilidades de software."
+- id: ghas-epss
+  term: "EPSS"
+  match: [EPSS]
+  definition: "Exploit Prediction Scoring System: the chance (0-100%) that a vulnerability will be exploited in the next 30 days. It helps you choose what to fix first."
+  es: "Probabilidad de que una vulnerabilidad sea explotada pronto."
+- id: ghas-security-overview
+  term: "Security overview"
+  match: [security overview]
+  definition: "Pages at organization and enterprise level that show alerts, risk and feature coverage across many repositories."
+  es: "Vista general de seguridad de la organización."
+- id: ghas-campaign
+  term: "Security campaign"
+  match: [security campaign, security campaigns, campaign, campaigns]
+  certs: [ghas]
+  definition: "A planned effort to fix a group of alerts across many repositories by a due date, with a contact person and progress tracking."
+  es: "Campaña para corregir un grupo de alertas antes de una fecha."
+- id: ghas-security-configuration
+  term: "Security configuration"
+  match: [security configuration, security configurations, GitHub-recommended security configuration]
+  definition: "A named set of security settings (secret, code and dependency features) that an organization applies to many repositories at once and can make the default for new ones."
+  es: "Conjunto de ajustes de seguridad aplicable a muchos repositorios."
+- id: ghas-security-manager
+  term: "Security manager role"
+  match: [security manager, security managers]
+  definition: "An organization role that can see and manage security alerts and settings in all repositories, without being an owner."
+  es: "Rol de organización para gestionar la seguridad sin ser owner."
+- id: ghas-active-committer
+  term: "Active committer"
+  match: [active committer, active committers]
+  definition: "A person who pushed a commit to a repository with a GHAS product on in the last 90 days. GHAS is billed per unique active committer."
+  es: "Persona con commits recientes; base de facturación de GHAS."

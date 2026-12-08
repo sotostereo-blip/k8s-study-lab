@@ -25,6 +25,7 @@ Everything runs on your machine with Docker. No account, no cloud costs, your pr
 | **RHCE** — Red Hat Certified Engineer (EX294, Ansible) | 60 concept questions | 19 tasks + mock exam (AlmaLinux 9 control node + 3 managed nodes) |
 | **DCA** — Docker Certified Associate | 120 questions | 23 tasks + mock exam (Docker Engine, Swarm, registry) |
 | **GH-200** — GitHub Actions | 100 questions | 19 tasks + mock exam (Gitea Actions, GitHub compatible) |
+| **GH-500** — GitHub Advanced Security | 56 questions | — |
 | **CAPA** — Certified Argo Project Associate | 100 questions | 16 tasks + mock exam (Argo CD, Rollouts, Workflows, Events) |
 | **PCA** — Prometheus Certified Associate | 100 questions | 22 tasks + mock exam (Prometheus, Alertmanager, Grafana, exporters) |
 | **AWS SAA-C03** — Solutions Architect Associate | 150 questions | 12 tasks + mock exam (AWS CLI + LocalStack) |
@@ -164,6 +165,7 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
 | RHCE (EX294) | ~15-20 hands-on tasks | 4 h | by country (~400-500) | current RHCSA | 3 years |
 | DCA | 55 (13 MC + 42 DOMC) | 90 min | 199, no retake | — | 2 years |
 | GH-200 | ~60-75 multiple choice | 100 min | by country (~99 in the US) | — | 2 years |
+| GH-500 | ~60-75 multiple choice | 100 min | by country (~99 in the US) | — | 2 years |
 | CAPA | ~60 multiple choice | 90 min | 250, 1 free retake | — | 2 years |
 | PCA | ~60 multiple choice | 90 min | 250, 1 free retake | — | 2 years |
 | AWS SAA-C03 | 65 multiple choice | 130 min | 150, no retake | — | 3 years |

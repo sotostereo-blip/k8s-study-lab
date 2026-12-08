@@ -314,6 +314,31 @@ certifications:
         - The exam was updated in January 2026. Old study guides may show different domains.
       checked: "2026-11"
       url: https://learn.microsoft.com/en-us/credentials/certifications/github-actions/
+  - id: ghas
+    name: GitHub Advanced Security (GH-500)
+    short: GH-500
+    area: Security and secrets
+    after: [gha]   # suggested study order (not required)
+    exam: ghas
+    description: Multiple choice (Microsoft/GitHub). Secret Protection, Code Security with CodeQL, supply chain security with Dependabot, and running security for an organization.
+    official:
+      provider: Microsoft / GitHub (Pearson VUE)
+      format: Multiple choice and interactive questions, online with a proctor or at a test center
+      questions: About 60-75 questions (not published officially)
+      minutes: 100
+      passing: 700 out of 1000 (Microsoft scaled score)
+      cost: Depends on the country (about USD 99 in the United States)
+      includes:
+        - No free retake. You can retake it 24 hours after the first attempt.
+      prerequisites: None
+      valid: 2 years
+      valid_years: 2
+      renewal: Renew on Microsoft Learn with a free online assessment in the six months before the certification expires.
+      notes:
+        - The exam changed a lot in July 2026. Old study guides use the old names (secret scanning, code scanning, Dependabot) and different domains.
+        - Languages are English, Spanish, Portuguese (Brazil), Korean and Japanese. You can ask for 30 extra minutes if the exam is not in your language.
+      checked: "2026-12"
+      url: https://learn.microsoft.com/en-us/credentials/certifications/github-advanced-security/
   - id: capa
     name: Certified Argo Project Associate
     short: CAPA

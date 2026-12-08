@@ -1,0 +1,265 @@
+domain: suites
+questions:
+  - id: ghas-suite-001
+    difficulty: 1
+    type: single
+    question: "Which GitHub product includes secret scanning, push protection and custom patterns?"
+    options:
+      - id: a
+        text: "GitHub Code Security"
+        why: "Code Security covers code scanning, CodeQL, Copilot Autofix and dependency review. Secret features are not part of it."
+      - id: b
+        text: "GitHub Secret Protection"
+      - id: c
+        text: "Dependabot, as part of supply chain security"
+        why: "Dependabot finds vulnerable dependencies and opens update pull requests. It does not look for leaked credentials."
+      - id: d
+        text: "The GitHub Advisory Database"
+        why: "The Advisory Database is a list of known vulnerabilities in packages. It is a data source, not a product you enable for secrets."
+    answer: [b]
+    explanation: |
+      GitHub Advanced Security is now sold as two products. GitHub Secret Protection
+      includes secret scanning, push protection, AI-detected secrets, custom patterns
+      and delegated bypass. GitHub Code Security includes code scanning, CodeQL,
+      Copilot Autofix and dependency review. Both include security overview and
+      security campaigns.
+    docs:
+      - https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security
+    glossary: [ghas-advanced-security, ghas-secret-protection, ghas-push-protection, ghas-custom-pattern]
+
+  - id: ghas-suite-002
+    difficulty: 2
+    type: single
+    question: "An organization on GitHub Team wants to use dependency review in its private repositories. Which product must it buy?"
+    options:
+      - id: a
+        text: "GitHub Secret Protection"
+        why: "Secret Protection is for leaked credentials. It does not include dependency review."
+      - id: b
+        text: "Nothing, because dependency review is free on every plan"
+        why: "Dependency review is free only on public repositories. Private repositories need a paid license."
+      - id: c
+        text: "GitHub Code Security"
+      - id: d
+        text: "GitHub Copilot Business"
+        why: "Copilot is an AI coding product. It does not give access to dependency review."
+    answer: [c]
+    explanation: |
+      Dependency review shows dependency changes and their security impact in a pull
+      request. For private repositories, the organization must be on GitHub Team or
+      GitHub Enterprise Cloud and have GitHub Code Security (or a GitHub Advanced
+      Security license). Dependabot alerts and the dependency graph do not need a
+      license.
+    docs:
+      - https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/supply-chain-security
+    glossary: [ghas-dependency-review, ghas-code-security]
+
+  - id: ghas-suite-003
+    difficulty: 2
+    type: multiple
+    question: "A public repository has no paid security products. Which two features can it still use? (Choose two.)"
+    options:
+      - id: a
+        text: "Secret scanning alerts"
+      - id: b
+        text: "Security campaigns"
+        why: "Security campaigns are part of the paid products (Code Security and Secret Protection). They are not free for public repositories."
+      - id: c
+        text: "Custom patterns for secret scanning"
+        why: "Custom patterns need GitHub Secret Protection. Public repositories get the default patterns only."
+      - id: d
+        text: "Code scanning with CodeQL"
+    answer: [a, d]
+    explanation: |
+      GitHub turns on many features for public repositories at no cost: secret
+      scanning, push protection, code scanning with CodeQL and Copilot Autofix, plus
+      the dependency graph and Dependabot alerts. Features such as custom patterns,
+      delegated bypass and security campaigns need the paid products.
+    docs:
+      - https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security
+    glossary: [ghas-codeql, ghas-campaign, ghas-custom-pattern]
+
+  - id: ghas-suite-004
+    difficulty: 1
+    type: single
+    question: "An organization has private repositories and has not bought any GitHub security product. Which feature can it still use?"
+    options:
+      - id: a
+        text: "Code scanning with CodeQL default setup"
+        why: "Code scanning in private repositories needs GitHub Code Security."
+      - id: b
+        text: "Push protection for the repositories"
+        why: "Repository push protection in private repositories needs GitHub Secret Protection."
+      - id: c
+        text: "Security overview with risk and coverage views"
+        why: "The full security overview views need Code Security or Secret Protection."
+      - id: d
+        text: "Dependabot alerts for vulnerable dependencies"
+    answer: [d]
+    explanation: |
+      The dependency graph and Dependabot alerts are included in all plans, also for
+      private repositories. Code scanning, secret scanning, push protection and the
+      full security overview need GitHub Code Security or GitHub Secret Protection.
+    docs:
+      - https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security
+    glossary: [ghas-dependabot-alert, ghas-dependency-graph]
+
+  - id: ghas-suite-005
+    difficulty: 2
+    type: single
+    question: "Who can see security overview data for every repository in an organization?"
+    options:
+      - id: a
+        text: "Organization owners and security managers"
+      - id: b
+        text: "Every member of the organization"
+        why: "Members see only the repositories where they have access to security alerts, not all of them."
+      - id: c
+        text: "Anyone with write access to at least one repository"
+        why: "Write access to one repository does not show data for other repositories."
+      - id: d
+        text: "Only enterprise owners, never organization roles"
+        why: "Enterprise owners see repository details only through an organization role. Organization owners and security managers see everything in their organization."
+    answer: [a]
+    explanation: |
+      Security overview shows alerts and feature coverage across many repositories.
+      Organization owners and security managers can see data for all repositories in
+      the organization. Other members see only the repositories where they have
+      access to security alerts.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/security-at-scale/security-overview
+    glossary: [ghas-security-overview, ghas-security-manager]
+
+  - id: ghas-suite-006
+    difficulty: 2
+    type: single
+    question: "A security team wants developers in many repositories to fix one group of related SQL injection alerts together, with one contact person for questions. What should they use?"
+    options:
+      - id: a
+        text: "A repository ruleset that blocks merges"
+        why: "A ruleset can stop new alerts from being merged, but it does not group existing alerts or give developers a contact person."
+      - id: b
+        text: "A security campaign"
+      - id: c
+        text: "The security-extended CodeQL query suite"
+        why: "A query suite decides which queries run. It finds more alerts but does not organize the fixing work."
+      - id: d
+        text: "A repository security advisory"
+        why: "A repository security advisory is for privately discussing and publishing a vulnerability in your own project."
+    answer: [b]
+    explanation: |
+      A security campaign groups related alerts (code scanning alerts, and secret
+      scanning alerts in preview) and shares them with developers so they can fix
+      them together. Each campaign has a named point of contact. For code scanning
+      alerts, Copilot Autofix suggests fixes.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/security-at-scale/about-security-campaigns
+    glossary: [ghas-campaign, ghas-autofix]
+
+  - id: ghas-suite-007
+    difficulty: 2
+    type: multiple
+    question: "A company wants a prevention-first approach: stop problems before they reach the default branch. Which two features do this? (Choose two.)"
+    options:
+      - id: a
+        text: "Security overview risk view"
+        why: "Security overview reports on alerts that already exist. It does not block anything."
+      - id: b
+        text: "Push protection"
+      - id: c
+        text: "Dependency review in pull requests"
+      - id: d
+        text: "Dependabot alerts on the default branch"
+        why: "Dependabot alerts find vulnerable dependencies that are already in the repository. They detect, they do not prevent."
+    answer: [b, c]
+    explanation: |
+      Prevention features work before code is merged. Push protection blocks a push
+      that contains a secret. Dependency review (for example with the
+      dependency-review-action) can fail a pull request that adds a vulnerable
+      dependency. Alerts and dashboards help you find and track problems that already
+      exist.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/secret-security/push-protection
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review
+    glossary: [ghas-push-protection, ghas-dependency-review]
+
+  - id: ghas-suite-008
+    difficulty: 1
+    type: single
+    question: "A developer dismisses a code scanning alert with the reason \"won't fix\". What is true?"
+    options:
+      - id: a
+        text: "GitHub deletes the vulnerable lines from the code"
+        why: "Dismissing never changes code. Only a commit can fix the problem."
+      - id: b
+        text: "The alert is deleted and can never come back"
+        why: "A dismissed alert moves to the closed list and anyone with the right access can reopen it."
+      - id: c
+        text: "The alert is closed, the code stays the same, and it can be reopened"
+      - id: d
+        text: "The alert is closed only on the developer's own branch"
+        why: "A dismissed code scanning alert is dismissed in all branches."
+    answer: [c]
+    explanation: |
+      Dismissing an alert closes it without fixing the code. You record a reason (such
+      as false positive, used in tests or won't fix) so others know why. The alert
+      moves to the closed list, is dismissed in all branches, and can be reopened
+      later.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/resolve-alerts
+    glossary: [ghas-code-security]
+
+  - id: ghas-suite-009
+    difficulty: 3
+    type: single
+    question: "An organization turns on delegated alert dismissal. A developer with write access wants to close a secret scanning alert as a false positive. What happens?"
+    options:
+      - id: a
+        text: "The developer closes it directly, and only the audit log records it"
+        why: "With delegated alert dismissal, users with write access cannot close alerts directly."
+      - id: b
+        text: "The alert closes automatically after 7 days without review"
+        why: "Requests do not approve themselves. A reviewer must approve or deny them."
+      - id: c
+        text: "The developer must open a pull request that deletes the secret first"
+        why: "A pull request does not close the alert. Removing a secret from the code does not close its alert automatically."
+      - id: d
+        text: "The developer sends a dismissal request that an owner or security manager reviews"
+    answer: [d]
+    explanation: |
+      Delegated alert dismissal works for code scanning, secret scanning and
+      Dependabot alerts. Users with write access must request a dismissal.
+      Organization owners, security managers or users with a custom role that has
+      this permission approve the request (the alert closes) or deny it (the alert
+      stays open). This gives the security team control over what is closed.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/security-at-scale/delegated-alert-dismissal
+    glossary: [ghas-security-manager]
+
+  - id: ghas-suite-010
+    difficulty: 2
+    type: single
+    question: "An organization on GitHub Team wants to know how many leaked secrets it has before it buys Secret Protection. What can it use at no cost?"
+    options:
+      - id: a
+        text: "The secret risk assessment in security overview"
+      - id: b
+        text: "Dependency review on every pull request"
+        why: "Dependency review checks dependency changes, not secrets. It also needs Code Security for private repositories."
+      - id: c
+        text: "CodeQL default setup on all repositories"
+        why: "CodeQL looks for code vulnerabilities, not credentials, and needs Code Security for private repositories."
+      - id: d
+        text: "Dependabot security updates"
+        why: "Dependabot security updates open pull requests to update vulnerable dependencies. They do not look for secrets."
+    answer: [a]
+    explanation: |
+      Organizations on GitHub Team and GitHub Enterprise can run a free secret risk
+      assessment. It scans the organization for leaked secrets and shows how many
+      leaks Secret Protection could have prevented. It is shown in security overview
+      under assessments.
+    docs:
+      - https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security
+      - https://docs.github.com/en/code-security/concepts/security-at-scale/security-overview
+    glossary: [ghas-secret-protection, ghas-security-overview]

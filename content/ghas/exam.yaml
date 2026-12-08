@@ -1,0 +1,23 @@
+# GitHub Advanced Security certification (exam GH-500), skills measured as of July 2026.
+# Source: https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/gh-500
+# Official weights are ranges (15-20% or 10-15%); the weights below use the middle of each range,
+# scaled to 100.
+id: ghas
+name: GitHub Advanced Security (GH-500)
+format: multiple-choice
+exam_minutes: 100
+exam_questions: 65
+passing_score: 70
+facts_note: >-
+  Official (Microsoft Learn, skills measured as of July 2026): exam GH-500, 100 minutes, proctored,
+  a score of 700 or greater is required to pass, six skill areas with weight ranges. Not published:
+  the exact number of questions (65 is used here) and exact weights (the middle of each official
+  range is used). The passing score is a scaled score, shown here as 70%. The exam changed a lot in
+  July 2026: the features now have the names Secret Protection, Code Security and supply chain security.
+domains:
+  - { id: suites, name: "Describe GitHub Security suites, features, and ecosystem", weight: 18 }
+  - { id: secret, name: "Configure and use Secret Protection", weight: 18 }
+  - { id: supply, name: "Configure and use supply chain security", weight: 18 }
+  - { id: code, name: "Configure and use Code Security", weight: 13 }
+  - { id: ops, name: "Security operations: best practices, prioritization, and remediation", weight: 19 }
+  - { id: admin, name: "GitHub Security suites administration", weight: 14 }

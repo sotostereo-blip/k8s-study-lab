@@ -1,0 +1,261 @@
+domain: supply
+questions:
+  - id: ghas-sup-001
+    difficulty: 1
+    type: single
+    question: "How does GitHub build the dependency graph of a repository by default?"
+    options:
+      - id: a
+        text: "It runs CodeQL on the source code and finds every import"
+        why: "CodeQL is for code scanning. It looks for vulnerable code patterns, not for the packages you depend on."
+      - id: b
+        text: "It reads the SBOM files that you attach to each release"
+        why: "GitHub can export an SBOM from the dependency graph, but it does not build the graph from release assets."
+      - id: c
+        text: "It parses the manifest and lock files in the repository"
+      - id: d
+        text: "It reads the pull requests that Dependabot version updates open"
+        why: "Dependabot uses the dependency graph. The pull requests are a result of the graph, not its source."
+    answer: [c]
+    explanation: |
+      The dependency graph is built automatically from the manifest and lock files in the
+      repository (for example `package.json` and `package-lock.json`). Lock files also show
+      transitive (indirect) dependencies. You can add more data with the dependency
+      submission API.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph
+    glossary: [ghas-dependency-graph, manifest]
+
+  - id: ghas-sup-002
+    difficulty: 2
+    type: single
+    question: "A Gradle project resolves many dependencies only at build time, so they are missing from the dependency graph. How can the team add them?"
+    options:
+      - id: a
+        text: "Send them from the build with the dependency submission API"
+      - id: b
+        text: "Upload a SARIF file with the build results to code scanning"
+        why: "SARIF files hold code scanning results, such as alerts from a static analysis tool. They do not add dependencies."
+      - id: c
+        text: "Add the Gradle ecosystem to the `dependabot.yml` file"
+        why: "`dependabot.yml` controls Dependabot version updates. It does not add build-time dependencies to the graph."
+      - id: d
+        text: "Turn on dependency review for every pull request"
+        why: "Dependency review shows dependency changes in a pull request. It uses the graph, but it cannot fill in missing data."
+    answer: [a]
+    explanation: |
+      The dependency submission API lets a workflow send dependencies that are resolved when
+      the project is built or compiled. Ready-made actions exist for Gradle and Maven. The
+      workflow needs `contents: write`, because the API needs write permission on the
+      repository.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/use-dependency-submission-api
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph
+    glossary: [ghas-dependency-graph]
+
+  - id: ghas-sup-003
+    difficulty: 1
+    type: single
+    question: "A customer asks for a software bill of materials. When you use Export SBOM on the dependency graph page, which format does GitHub create?"
+    options:
+      - id: a
+        text: "SARIF, the format that code scanning uses"
+        why: "SARIF is the format for static analysis results, not a list of the packages in a project."
+      - id: b
+        text: "SPDX, an open standard format for an SBOM"
+      - id: c
+        text: "A CSV file with one row for each Dependabot alert"
+        why: "The export lists every dependency, not only the vulnerable ones, and it is not a CSV of alerts."
+      - id: d
+        text: "A copy of the `dependabot.yml` configuration file"
+        why: "`dependabot.yml` only configures Dependabot updates. It is not a list of dependencies."
+    answer: [b]
+    explanation: |
+      Under Insights > Dependency graph, Export SBOM downloads an SPDX file. You can also
+      create it with the REST API, or with an action in a workflow.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/export-dependencies-as-sbom
+    glossary: [sbom, ghas-dependency-graph]
+
+  - id: ghas-sup-004
+    difficulty: 2
+    type: single
+    question: "Which advisories in the GitHub Advisory Database can create Dependabot alerts for vulnerable dependencies?"
+    options:
+      - id: a
+        text: "Unreviewed advisories that come from the NVD feed"
+        why: "Unreviewed advisories are not checked for validity or mapped to packages, so Dependabot does not create alerts for them."
+      - id: b
+        text: "Only draft repository security advisories in your own organization"
+        why: "A draft repository advisory is private and not yet published. It does not create alerts in other repositories."
+      - id: c
+        text: "Every CVE in the NVD, as soon as it is published"
+        why: "A CVE first needs a GitHub review that maps it to an ecosystem and package before it creates alerts."
+      - id: d
+        text: "GitHub-reviewed advisories, which are mapped to supported packages"
+    answer: [d]
+    explanation: |
+      GitHub-reviewed advisories are checked and mapped to packages in supported ecosystems,
+      so Dependabot can match them with your dependency graph. Unreviewed advisories come
+      automatically from the NVD and do not create Dependabot alerts. Malware advisories
+      create alerts only when malware alerts are turned on.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/vulnerability-reporting-and-management/github-advisory-database
+    glossary: [ghas-advisory-database, ghas-dependabot-alert, cve]
+
+  - id: ghas-sup-005
+    difficulty: 2
+    type: multiple
+    question: "When does GitHub create new Dependabot alerts for a repository? (Choose two.)"
+    options:
+      - id: a
+        text: "When a new vulnerability is added to the GitHub Advisory Database"
+      - id: b
+        text: "When the weekly `schedule` in `dependabot.yml` runs"
+        why: "The schedule controls version update pull requests. Alerts do not wait for it."
+      - id: c
+        text: "When a push changes the dependency graph, for example a new version"
+      - id: d
+        text: "When a code scanning analysis finishes on the default branch"
+        why: "Code scanning creates code scanning alerts. It does not create Dependabot alerts."
+    answer: [a, c]
+    explanation: |
+      GitHub checks the default branch and creates Dependabot alerts in two cases: a new
+      reviewed advisory is added to the GitHub Advisory Database, or the dependency graph
+      changes (for example after a push that adds a package or changes a version).
+    docs:
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts
+    glossary: [ghas-dependabot-alert, ghas-advisory-database, ghas-dependency-graph]
+
+  - id: ghas-sup-006
+    difficulty: 2
+    type: single
+    question: "Two Dependabot alerts have the same severity: High. Which data helps you see which one attackers are more likely to exploit soon?"
+    options:
+      - id: a
+        text: "The GHSA ID of each advisory"
+        why: "A GHSA ID is only a random identifier for the advisory. It says nothing about risk."
+      - id: b
+        text: "The EPSS score of each advisory"
+      - id: c
+        text: "The CWE ID of each advisory"
+        why: "A CWE ID names the type of weakness, such as SQL injection. It does not measure how likely an attack is."
+      - id: d
+        text: "The number of webhooks in each repository"
+        why: "Webhooks send events to other systems. They have no link to how likely an exploit is."
+    answer: [b]
+    explanation: |
+      The Exploit Prediction Scoring System (EPSS) from FIRST gives a score from 0 to 1 for
+      how likely it is that a vulnerability will be exploited. GitHub shows it for advisories
+      with a CVE. Use it together with severity, dependency scope and reachability to decide
+      what to fix first.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/vulnerability-reporting-and-management/github-advisory-database
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts
+    glossary: [ghas-epss, ghas-cwe, ghas-dependabot-alert]
+
+  - id: ghas-sup-007
+    difficulty: 2
+    type: single
+    question: "A team gets many low-impact Dependabot alerts for npm packages that are used only in development. They want GitHub to close these alerts automatically. What should they use?"
+    options:
+      - id: a
+        text: "An `ignore` entry for each package in `dependabot.yml`"
+        why: "`ignore` stops Dependabot pull requests for a package. It does not dismiss alerts."
+      - id: b
+        text: "The `fail-on-scopes` option of the dependency review action"
+        why: "This option decides whether a pull request check fails. It does not close existing alerts."
+      - id: c
+        text: "A `paths-ignore` list in the `secret_scanning.yml` file"
+        why: "This file excludes paths from secret scanning. It has no effect on Dependabot alerts."
+      - id: d
+        text: "Dependabot auto-triage rules, such as a GitHub preset"
+    answer: [d]
+    explanation: |
+      Auto-triage rules can dismiss or snooze Dependabot alerts automatically. The GitHub
+      preset "Dismiss low impact issues for development-scoped dependencies" does this for
+      npm packages used only in development. It is on by default for public repositories,
+      and you can turn it on for private ones. Dismissed alerts can still be found and
+      reopened.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-auto-triage-rules
+    glossary: [ghas-auto-triage, ghas-dependabot-alert]
+
+  - id: ghas-sup-008
+    difficulty: 3
+    type: single
+    question: "A pull request check must fail when a new dependency has a high or critical vulnerability, or uses the GPL-3.0 license. Which `with:` block for `actions/dependency-review-action` does this?"
+    options:
+      - id: a
+        text: "`fail-on-severity: critical` and `deny-licenses: GPL-3.0`"
+        why: "With `critical`, a high vulnerability does not fail the check. The value is the lowest level that fails."
+      - id: b
+        text: "`fail-on-severity: high`, `allow-licenses: MIT` and `deny-licenses: GPL-3.0`"
+        why: "You can use only one of `allow-licenses` and `deny-licenses` in the same configuration."
+      - id: c
+        text: "`fail-on-severity: high` and `deny-licenses: GPL-3.0`"
+      - id: d
+        text: "`fail-on-scopes: high` and `deny-licenses: GPL-3.0`"
+        why: "`fail-on-scopes` takes dependency scopes (`development`, `runtime`, `unknown`), not severity levels."
+    answer: [c]
+    explanation: |
+      `fail-on-severity` sets the lowest severity that fails the check (`low`, `moderate`,
+      `high` or `critical`), so `high` fails on high and critical. `deny-licenses` takes SPDX
+      license IDs. To block merges, make the check required with branch protection or a
+      ruleset.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/configure-dependency-review-action
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review
+    glossary: [ghas-dependency-review]
+
+  - id: ghas-sup-009
+    difficulty: 2
+    type: single
+    question: "Dependabot version updates open about 20 pull requests each week, one for each minor or patch update. The team wants one pull request for all of them. What should they add to `dependabot.yml`?"
+    options:
+      - id: a
+        text: "A `groups` entry with `update-types: [minor, patch]`"
+      - id: b
+        text: "`open-pull-requests-limit: 1` for the ecosystem"
+        why: "This only limits how many pull requests are open at once. Updates still come one by one."
+      - id: c
+        text: "An `ignore` entry with `update-types` for minor and patch"
+        why: "This stops those updates completely, so dependencies stop getting new versions."
+      - id: d
+        text: "A `schedule` with `interval: monthly` for the ecosystem"
+        why: "A monthly schedule opens pull requests less often, but still one for each dependency."
+    answer: [a]
+    explanation: |
+      `groups` puts many updates into one pull request. A group can match by `patterns`,
+      `dependency-type` or `update-types`, and `applies-to` chooses version updates or
+      security updates.
+    docs:
+      - https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+    glossary: [ghas-version-update]
+
+  - id: ghas-sup-010
+    difficulty: 3
+    type: multiple
+    question: "Which statements about Dependabot security updates and version updates are true? (Choose two.)"
+    options:
+      - id: a
+        text: "Security updates always upgrade to the latest version of the package"
+        why: "Security updates move to the minimum version that has the fix, to keep changes small."
+      - id: b
+        text: "Security updates work without a `dependabot.yml` file in the repository"
+      - id: c
+        text: "Security updates and version updates are grouped in the same pull request"
+        why: "Security updates are never grouped together with version updates."
+      - id: d
+        text: "Version updates need a `dependabot.yml` file that lists each ecosystem"
+    answer: [b, d]
+    explanation: |
+      Security updates need the dependency graph and Dependabot alerts. When an alert has a
+      fix, Dependabot opens a pull request to the minimum patched version. `dependabot.yml`
+      is optional for them, but some options (such as `groups` with
+      `applies-to: security-updates`, labels, assignees) change them. Version updates keep
+      dependencies current and are configured in `dependabot.yml`.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-security-updates
+      - https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-version-updates
+    glossary: [ghas-security-update, ghas-version-update]

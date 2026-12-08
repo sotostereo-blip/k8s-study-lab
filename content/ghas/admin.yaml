@@ -1,0 +1,210 @@
+domain: admin
+questions:
+  - id: ghas-adm-001
+    difficulty: 1
+    type: single
+    question: "An organization owner gives the security manager role to the AppSec team. What can members of this team do?"
+    options:
+      - id: a
+        text: "Push code fixes to every repository and merge pull requests"
+        why: "The role gives read access to repositories, not write access to code."
+      - id: b
+        text: "Manage billing and invite new members to the organization"
+        why: "Billing and membership are organization owner tasks. The security manager role does not include them."
+      - id: c
+        text: "Read all repositories, manage security alerts, and set security features"
+      - id: d
+        text: "Delete repositories that have too many open alerts"
+        why: "Deleting repositories needs admin access. Security managers cannot do it."
+    answer: [c]
+    explanation: |
+      The security manager role is a predefined organization role. Owners can give it to
+      members or teams. It grants read access to all repositories, write access to security
+      alerts, and the right to configure security features at organization and repository
+      level. It does not give write access to code.
+    docs:
+      - https://docs.github.com/en/organizations/managing-peoples-access-to-your-organization-with-roles/managing-security-managers-in-your-organization
+    glossary: [ghas-security-manager]
+
+  - id: ghas-adm-002
+    difficulty: 2
+    type: single
+    question: "A custom security configuration is set as the default for \"All repositories\". A repository is then transferred into the organization, and it has no security features on. Why?"
+    options:
+      - id: a
+        text: "The default only applies to new repositories created in the organization"
+      - id: b
+        text: "Transferred repositories must wait 24 hours for the next sync"
+        why: "There is no daily sync. Transferred repositories never get the default automatically."
+      - id: c
+        text: "The default only applies to public repositories"
+        why: "\"All repositories\" covers public, private, and internal. The problem is the transfer."
+      - id: d
+        text: "The configuration was not enforced, so the default was skipped"
+        why: "Enforcement only stops repository owners from changing settings. It does not apply configurations."
+    answer: [a]
+    explanation: |
+      "Use as default for newly created repositories" can be None, Public, Private and
+      internal, or All repositories. It is applied automatically only to repositories
+      created in the organization. For a transferred repository, apply a configuration
+      manually (or with the REST API).
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/secure-at-scale/configure-organization-security/establish-complete-coverage/create-custom-configuration
+      - https://docs.github.com/en/code-security/how-tos/secure-at-scale/configure-organization-security/establish-complete-coverage/apply-custom-configuration
+    glossary: [ghas-security-configuration]
+
+  - id: ghas-adm-003
+    difficulty: 2
+    type: single
+    question: "Repository admins keep turning off push protection after the organization applies a security configuration. How can the organization stop this?"
+    options:
+      - id: a
+        text: "Add the repository admins to the push protection bypass list"
+        why: "The bypass list lets people push blocked secrets. It gives them more freedom, not less."
+      - id: b
+        text: "Set the configuration as the default for new repositories"
+        why: "The default only affects new repositories. It does not lock settings in existing ones."
+      - id: c
+        text: "Give the repository admins the security manager role"
+        why: "Security managers can change security settings, so this does not block changes."
+      - id: d
+        text: "Edit the configuration and select \"Enforce\" for it"
+    answer: [d]
+    explanation: |
+      When a configuration is enforced, repository owners cannot change features that the
+      configuration enables or disables. Features that the configuration does not set are
+      not enforced. Without enforcement, a repository admin can override settings.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/secure-at-scale/configure-organization-security/establish-complete-coverage/create-custom-configuration
+    glossary: [ghas-security-configuration, ghas-push-protection]
+
+  - id: ghas-adm-004
+    difficulty: 2
+    type: single
+    question: "Code scanning dismissals now need review. The AppSec team must approve the requests, but it must not get the full security manager role. What should the owner create?"
+    options:
+      - id: a
+        text: "A custom repository role based on Triage for each repository"
+        why: "Triage does not include reviewing dismissal requests, and setting roles one repository at a time does not scale."
+      - id: b
+        text: "A custom organization role with \"Review code scanning alert dismissal requests\""
+      - id: c
+        text: "A team that is listed in CODEOWNERS for all security files"
+        why: "CODEOWNERS only requests pull request reviews. It gives no permission on alerts."
+      - id: d
+        text: "A ruleset that names the team in its bypass list"
+        why: "A ruleset bypass list lets people skip branch rules. It does not let them review dismissal requests."
+    answer: [b]
+    explanation: |
+      Custom organization roles can include fine-grained security permissions, such as
+      "Review code scanning alert dismissal requests", "Review and manage secret scanning
+      bypass requests", or "Review Dependabot alert dismissal requests". This follows least
+      privilege better than the broad security manager role.
+    docs:
+      - https://docs.github.com/en/enterprise-cloud@latest/organizations/managing-peoples-access-to-your-organization-with-roles/permissions-of-custom-organization-roles
+    glossary: [ghas-security-manager]
+
+  - id: ghas-adm-005
+    difficulty: 1
+    type: single
+    question: "A developer pushed commits to five private repositories in the last month. All five have GitHub Code Security enabled. How many Code Security licenses does this developer use?"
+    options:
+      - id: a
+        text: "One, because each unique active committer is counted once"
+      - id: b
+        text: "Five, one license for each repository with commits"
+        why: "A person who works in many repositories is counted only once in the organization or enterprise."
+      - id: c
+        text: "None, because licenses are counted per repository, not per person"
+        why: "Billing is per active committer, not per repository."
+      - id: d
+        text: "None, until the developer has pushed for more than 90 days"
+        why: "The 90 days is a look-back window. A push in the last 90 days makes the person active right away."
+    answer: [a]
+    explanation: |
+      Code Security and Secret Protection are billed by active committers. A committer is
+      active if one of their commits was pushed to a repository with the feature enabled in
+      the last 90 days. Each person is counted once across the organization or enterprise.
+      Bot accounts for GitHub Apps are not counted.
+    docs:
+      - https://docs.github.com/en/billing/concepts/product-billing/github-advanced-security
+    glossary: [ghas-active-committer, ghas-code-security]
+
+  - id: ghas-adm-006
+    difficulty: 2
+    type: single
+    question: "A company runs a standalone GitHub Enterprise Server instance. What must a site administrator do first to use Secret Protection and Code Security?"
+    options:
+      - id: a
+        text: "Turn on metered billing in the GitHub Enterprise Cloud account"
+        why: "Standalone GitHub Enterprise Server instances use volume (subscription) licenses, not metered billing."
+      - id: b
+        text: "Apply the GitHub-recommended security configuration in each organization"
+        why: "Configurations only work after the features are available on the instance."
+      - id: c
+        text: "Upload a license that includes them, then enable them in the Management Console"
+      - id: d
+        text: "Install the CodeQL CLI on every developer machine"
+        why: "Code scanning runs in GitHub Actions or another CI system. Developers do not need the CLI on their machines."
+    answer: [c]
+    explanation: |
+      On GitHub Enterprise Server, the license must include the features. The site
+      administrator uploads the new license, then enables the features in Site admin >
+      Management Console > Settings > Security (or with `ghe-config` commands and
+      `ghe-config-apply`). Saving restarts user-facing services, so plan a time with low use.
+      Then owners can enable the features for organizations and repositories.
+    docs:
+      - https://docs.github.com/en/enterprise-server@3.23/code-security/how-tos/secure-at-scale/configure-enterprise-security/establish-complete-coverage/enabling-github-advanced-security-for-your-enterprise
+      - https://docs.github.com/en/billing/concepts/product-billing/github-advanced-security
+    glossary: [ghas-secret-protection, ghas-code-security]
+
+  - id: ghas-adm-007
+    difficulty: 3
+    type: single
+    question: "A script must apply an organization's code security configuration to every repository that has no configuration yet. Which REST API call fits?"
+    options:
+      - id: a
+        text: "`PUT /orgs/{org}/code-security/configurations/{id}/defaults`"
+        why: "This sets the configuration as the default for new repositories. It does not change existing ones."
+      - id: b
+        text: "`PATCH /orgs/{org}/code-security/configurations/{id}` with `enforcement`"
+        why: "This updates the settings of the configuration itself. It does not attach it to repositories."
+      - id: c
+        text: "`DELETE /orgs/{org}/code-security/configurations/detach` for all repos"
+        why: "Detach removes configurations from repositories. It is the opposite of what the script needs."
+      - id: d
+        text: "`POST /orgs/{org}/code-security/configurations/{id}/attach` with `scope: all_without_configurations`"
+    answer: [d]
+    explanation: |
+      The attach endpoint applies a configuration to repositories. For an organization the
+      `scope` can be `all`, `all_without_configurations`, `public`, `private_or_internal`,
+      or `selected` (with `selected_repository_ids`). Enterprises have similar endpoints
+      under `/enterprises/{enterprise}/code-security/configurations`.
+    docs:
+      - https://docs.github.com/en/rest/code-security/configurations
+    glossary: [ghas-security-configuration]
+
+  - id: ghas-adm-008
+    difficulty: 2
+    type: multiple
+    question: "An organization turns on delegated bypass for push protection. Who can always bypass a blocked push without a request? (Choose two.)"
+    options:
+      - id: a
+        text: "Organization owners"
+      - id: b
+        text: "Any member with write access to the repository"
+        why: "With delegated bypass, normal contributors must send a bypass request and wait for review."
+      - id: c
+        text: "Security managers"
+      - id: d
+        text: "Collaborators with the triage role"
+        why: "Triage is a low repository role. It gives no bypass privileges."
+    answer: [a, c]
+    explanation: |
+      With delegated bypass, organization owners and security managers can always bypass push
+      protection. You can add more teams, default roles, or custom roles to the bypass list,
+      and a custom role with "Review and manage secret scanning bypass requests" also has
+      bypass privileges. Everyone else sends a bypass request, which expires after 7 days.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/secret-security/delegated-bypass
+    glossary: [ghas-delegated-bypass, ghas-push-protection, ghas-security-manager]

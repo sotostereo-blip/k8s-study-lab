@@ -41,6 +41,7 @@
 - [x] LFCS: 80 concept questions + 30 labs on Ubuntu servers with systemd + mock exam
 - [x] Docker DCA: 120 questions + 23 labs (Docker in Docker, Swarm, registry) + mock exam
 - [x] GitHub Actions GH-200: 100 questions + labs on Gitea Actions + mock exam
+- [x] GitHub Advanced Security GH-500: 56 questions on the July 2026 skills (Secret Protection, Code Security, supply chain security, operations, administration)
 - [x] Argo CAPA: 100 questions + 14 labs (Argo CD, Rollouts, Workflows) + mock exam
 - [x] Prometheus PCA: 100 questions + 19 labs (Prometheus, Alertmanager, exporters) + mock exam
 - [x] AWS SAA-C03: 150 questions + 12 AWS CLI labs on LocalStack + mock exam

@@ -1,0 +1,202 @@
+domain: code
+questions:
+  - id: ghas-code-001
+    difficulty: 1
+    type: single
+    question: "A team wants to start CodeQL code scanning in a few clicks, without writing or keeping a workflow file. What should they use?"
+    options:
+      - id: a
+        text: "Advanced setup with the CodeQL workflow template"
+        why: "Advanced setup adds a workflow file that the team must edit and maintain."
+      - id: b
+        text: "Default setup for code scanning"
+      - id: c
+        text: "The `upload-sarif` action in a new workflow"
+        why: "This action uploads results from a tool you run yourself. It needs a workflow file."
+      - id: d
+        text: "Dependency review on every pull request"
+        why: "Dependency review checks dependency changes, not the code that you write."
+    answer: [b]
+    explanation: |
+      Default setup finds the languages in the repository and runs CodeQL for you. It adds no
+      workflow file to the repository. You can later edit the languages and the query suite.
+      Use advanced setup when you need a custom build or custom queries.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configure-code-scanning
+    glossary: [ghas-default-setup, ghas-advanced-setup, ghas-codeql]
+
+  - id: ghas-code-002
+    difficulty: 2
+    type: single
+    question: "A workflow runs a third-party static analysis tool that writes `results.sarif`. How do you show the results as code scanning alerts?"
+    options:
+      - id: a
+        text: "Run `github/codeql-action/analyze` with `security-events: read`"
+        why: "`analyze` runs CodeQL queries on a CodeQL database. Uploading also needs write permission."
+      - id: b
+        text: "Commit the file and give the workflow `contents: write`"
+        why: "A SARIF file in the repository is only a file. It must be uploaded to code scanning."
+      - id: c
+        text: "Use `github/codeql-action/upload-sarif` with `security-events: write`"
+      - id: d
+        text: "Send the file with the dependency submission API"
+        why: "That API adds dependencies to the dependency graph. It does not accept SARIF results."
+    answer: [c]
+    explanation: |
+      Code scanning accepts results from any tool in SARIF format. In GitHub Actions, the
+      `upload-sarif` action sends the file and needs `security-events: write`. Outside
+      Actions you can use the REST API. On private repositories, GitHub Code Security must
+      be on.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file
+    glossary: [ghas-sarif, ghas-code-security]
+
+  - id: ghas-code-003
+    difficulty: 3
+    type: single
+    question: "In a monorepo, one workflow runs the same third-party tool on `frontend/` and on `backend/` and uploads two SARIF files for the same commit. The run fails. What is the fix?"
+    options:
+      - id: a
+        text: "Give each `upload-sarif` step its own `category` value"
+      - id: b
+        text: "Merge the files into one by hand before every upload"
+        why: "This is not needed. GitHub supports more than one upload for a commit when each one has a category."
+      - id: c
+        text: "Add `fail-on-severity: high` to each upload step"
+        why: "`fail-on-severity` is an option of the dependency review action, not of SARIF uploads."
+      - id: d
+        text: "Move one of the uploads to a scheduled workflow"
+        why: "The results still belong to the same tool and commit, so they still need different categories."
+    answer: [a]
+    explanation: |
+      `category` separates sets of results for the same commit, for example per language or
+      per folder of a monorepo. If you upload more than one SARIF file for the same tool in
+      one workflow, each one needs a unique category, or the run fails.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file
+    glossary: [ghas-sarif]
+
+  - id: ghas-code-004
+    difficulty: 2
+    type: single
+    question: "A Go service has a custom build with special steps, and CodeQL `autobuild` fails on it. What should you do in advanced setup?"
+    options:
+      - id: a
+        text: "Set `build-mode: none`, so no build is needed"
+        why: "`none` works for languages such as Java, C# and C/C++, but not for Go."
+      - id: b
+        text: "Switch to default setup, which skips the build"
+        why: "Default setup also uses `autobuild` for Go, so it would fail in the same way."
+      - id: c
+        text: "Remove the `analyze` step and keep only `init`"
+        why: "Without `analyze`, CodeQL runs no queries and uploads no results."
+      - id: d
+        text: "Set `build-mode: manual` and add your build steps after `init`"
+    answer: [d]
+    explanation: |
+      A CodeQL workflow runs `init`, then builds the code (if needed), then `analyze`. With
+      `build-mode: manual` you put your own build commands between `init` and `analyze`, and
+      CodeQL watches the build. Manual build is only possible in advanced setup.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/codeql-for-compiled-languages
+    glossary: [ghas-advanced-setup, ghas-codeql]
+
+  - id: ghas-code-005
+    difficulty: 2
+    type: single
+    question: "A CodeQL alert shows the level \"High\". Another tool's alert shows \"Warning\". What is the difference?"
+    options:
+      - id: a
+        text: "\"High\" comes from the EPSS score, and \"Warning\" comes from CVSS"
+        why: "EPSS is used for dependency advisories. CodeQL levels do not come from EPSS."
+      - id: b
+        text: "\"High\" is a security severity, and \"Warning\" is a severity"
+      - id: c
+        text: "\"High\" is set by an admin, and \"Warning\" is set by GitHub"
+        why: "Admins do not set these levels. They come from the query or the tool."
+      - id: d
+        text: "\"High\" alerts block merges, and \"Warning\" alerts never can"
+        why: "Which levels block a merge depends on your ruleset, not on the type of level."
+    answer: [b]
+    explanation: |
+      Every code scanning alert has a severity: Error, Warning or Note. Security alerts from
+      CodeQL also have a security severity: Critical, High, Medium or Low. It comes from the
+      CVSS scores of CVEs with the same CWE as the query. When an alert has a security
+      severity, GitHub shows it instead of the severity.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning-alerts
+    glossary: [ghas-codeql, ghas-cwe, cve]
+
+  - id: ghas-code-006
+    difficulty: 2
+    type: multiple
+    question: "Which are reasons you can choose when you dismiss a code scanning alert? (Choose two.)"
+    options:
+      - id: a
+        text: "False positive"
+      - id: b
+        text: "Revoked"
+        why: "\"Revoked\" is a reason for closing a secret scanning alert, not a code scanning alert."
+      - id: c
+        text: "Used in tests"
+      - id: d
+        text: "Risk is tolerable"
+        why: "This is a reason for dismissing a Dependabot alert, not a code scanning alert."
+    answer: [a, c]
+    explanation: |
+      A code scanning alert can be dismissed as "False positive", "Used in tests" or
+      "Won't fix". A dismissed alert moves to the closed list for all branches. Add a
+      comment so other people know why.
+    docs:
+      - https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/resolve-alerts
+    glossary: [ghas-code-security]
+
+  - id: ghas-code-007
+    difficulty: 1
+    type: single
+    question: "What is true about Copilot Autofix for CodeQL alerts?"
+    options:
+      - id: a
+        text: "Each developer needs a paid GitHub Copilot license to use it"
+        why: "Copilot Autofix for code scanning does not need a Copilot subscription."
+      - id: b
+        text: "It commits the fix to the default branch without a review"
+        why: "Autofix only suggests a change. A developer must review and accept it."
+      - id: c
+        text: "It works only for alerts from third-party SARIF uploads"
+        why: "Autofix is on by default for repositories that use CodeQL."
+      - id: d
+        text: "It suggests a fix that a developer must review and accept"
+    answer: [d]
+    explanation: |
+      Copilot Autofix is on by default for repositories that use CodeQL and needs no Copilot
+      license. It shows a suggested fix on the pull request or on the alert page. A developer
+      must review, test and accept it. Admins can turn it off.
+    docs:
+      - https://docs.github.com/en/code-security/responsible-use/security-and-quality-ai-features
+    glossary: [ghas-autofix, ghas-codeql]
+
+  - id: ghas-code-008
+    difficulty: 1
+    type: single
+    question: "A CodeQL SQL injection alert includes a data flow path. What does this path show?"
+    options:
+      - id: a
+        text: "The commits that added each line of the alert"
+        why: "That is the blame view of a file. A data flow path follows data, not commits."
+      - id: b
+        text: "The order in which the CodeQL workflow steps ran"
+        why: "The workflow logs show the steps. The alert shows how data moves in your code."
+      - id: c
+        text: "How data moves from a source, such as user input, to a sink"
+      - id: d
+        text: "The packages in the dependency graph that have the bug"
+        why: "Vulnerable packages create Dependabot alerts. CodeQL data flow follows your own code."
+    answer: [c]
+    explanation: |
+      Data flow alerts show each step from the source (where untrusted data comes in, such as
+      a web request) to the sink (where it is used in an unsafe way, such as a SQL query).
+      This helps you decide where to add validation or escaping.
+    docs:
+      - https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning-alerts
+    glossary: [ghas-codeql]
