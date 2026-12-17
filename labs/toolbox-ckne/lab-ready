@@ -1,0 +1,20 @@
+#!/bin/bash
+# Exit 0 when the lab is ready to use.
+[ -f /run/lab-bootstrap.done ] || exit 1
+for c in ${LAB_CLUSTERS:-controlplane}; do
+  k="kubectl --context $c"
+  if [ "${LAB_PROFILE:-cilium}" = bare ]; then
+    [ "$($k get nodes --no-headers 2>/dev/null | wc -l)" -ge 2 ] || exit 1
+    continue
+  fi
+  [ "$c" = controlplane ] && { $k wait --for=condition=Ready node/node01 --timeout=3s || exit 1; }
+  $k wait --for=condition=Ready node --all --timeout=3s || exit 1
+  $k -n kube-system rollout status ds/cilium --timeout=3s || exit 1
+  $k -n kube-system rollout status deploy/coredns --timeout=3s || exit 1
+  if [ "${LAB_PROFILE:-cilium}" = cilium ]; then
+    $k -n kube-system rollout status ds/cilium-envoy --timeout=3s || exit 1
+    $k -n kube-system rollout status deploy/hubble-relay --timeout=3s || exit 1
+    $k -n cert-manager rollout status deploy/cert-manager-webhook --timeout=3s || exit 1
+    [ "$($k get gatewayclass cilium -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}')" = True ] || exit 1
+  fi
+done >/dev/null 2>&1

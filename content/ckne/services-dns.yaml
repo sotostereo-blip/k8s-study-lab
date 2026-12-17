@@ -1,0 +1,246 @@
+domain: services-dns
+questions:
+  - id: ckne-svc-001
+    difficulty: 1
+    type: single
+    question: "Which object contains the IP addresses of the Pods behind a Service?"
+    options:
+      - id: a
+        text: "The Service itself, in the field status.podIPs"
+        why: "The Service has its own IP address and a selector, but no list of Pods."
+      - id: b
+        text: "The ConfigMap coredns in kube-system"
+        why: "That is the configuration of the DNS server."
+      - id: c
+        text: "The EndpointSlice objects of that Service"
+      - id: d
+        text: "The ReplicaSet that created the Pods"
+        why: "The ReplicaSet counts Pods. It does not save their IP addresses."
+    answer: [c]
+    explanation: "The control plane creates EndpointSlices for every Service with a selector. The label `kubernetes.io/service-name` connects them. An empty list is the first thing to look for when a Service does not answer."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/
+    glossary: [endpointslice, service]
+
+  - id: ckne-svc-002
+    difficulty: 2
+    type: single
+    question: "A Service of type LoadBalancer has externalTrafficPolicy: Local. What is true?"
+    options:
+      - id: a
+        text: "The Pods see the client IP, and nodes without a Pod of the Service do not answer"
+      - id: b
+        text: "The Pods see the node IP, and every node can send the traffic to any Pod"
+        why: "That is the default, `Cluster`: more even load, but the client IP is lost."
+      - id: c
+        text: "Only clients in the same zone can use the external IP of the Service"
+        why: "The field does not limit clients. `trafficDistribution` gives a preference for near endpoints, for traffic inside the cluster."
+      - id: d
+        text: "Only Pods on the same node can use the ClusterIP of the Service"
+        why: "That is `internalTrafficPolicy: Local`, for traffic from inside the cluster."
+    answer: [a]
+    explanation: "With `Local` there is no second hop to another node, so no source NAT is necessary. The load balancer uses a health check port to find the nodes that have a ready Pod."
+    docs:
+      - https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/
+    glossary: [net-external-traffic-policy]
+
+  - id: ckne-svc-003
+    difficulty: 2
+    type: single
+    question: "You install Cilium with the kube-proxy replacement on a cluster without kube-proxy. Why do you set k8sServiceHost and k8sServicePort?"
+    options:
+      - id: a
+        text: "To publish the Kubernetes API to clients outside the cluster"
+        why: "The values only tell the Cilium agent where the API server is. They publish nothing."
+      - id: b
+        text: "To give the Service kubernetes a new ClusterIP"
+        why: "The ClusterIP of the Service `kubernetes` does not change."
+      - id: c
+        text: "To let Hubble read the flow logs of the API server"
+        why: "Hubble gets flows from the Cilium agents, not from the API server."
+      - id: d
+        text: "Because nothing handles the ClusterIP of the API server until Cilium runs"
+    answer: [d]
+    explanation: "Normally a Pod finds the API server with the ClusterIP of the Service `kubernetes`. Without kube-proxy, this address does not work before Cilium starts. So the agent needs the real address."
+    docs:
+      - https://docs.cilium.io/en/stable/network/kubernetes/kubeproxy-free/
+    glossary: [kube-proxy, net-cilium]
+
+  - id: ckne-svc-004
+    difficulty: 2
+    type: single
+    question: "What is the main technical advantage of eBPF (or nftables) over the iptables mode of kube-proxy in a cluster with many thousands of Services?"
+    options:
+      - id: a
+        text: "Services can use names and not only IP addresses"
+        why: "Names are the work of CoreDNS, in every mode."
+      - id: b
+        text: "The lookup of a Service does not go through a long list of rules"
+      - id: c
+        text: "Pods do not need an IP address from the Pod CIDR"
+        why: "Every Pod still gets its own IP address."
+      - id: d
+        text: "The Service traffic is always encrypted between the nodes"
+        why: "Encryption is a different feature. None of the modes of kube-proxy encrypts."
+    answer: [b]
+    explanation: "iptables checks rules one after the other, so the time for a new connection grows with the number of Services. eBPF maps and nftables verdict maps find the Service directly."
+    docs:
+      - https://kubernetes.io/docs/reference/networking/virtual-ips/
+      - https://docs.cilium.io/en/stable/network/kubernetes/kubeproxy-free/
+    glossary: [net-ebpf, kube-proxy, iptables]
+
+  - id: ckne-svc-005
+    difficulty: 2
+    type: single
+    question: "CoreDNS must send queries for the zone corp.example to the DNS server 10.1.2.3. What do you add to the Corefile?"
+    options:
+      - id: a
+        text: "corp.example:53 { forward . 10.1.2.3 }"
+      - id: b
+        text: "corp.example:53 { rewrite name 10.1.2.3 }"
+        why: "`rewrite` changes the name or type in a query. It does not select a server."
+      - id: c
+        text: ".:53 { hosts 10.1.2.3 corp.example }"
+        why: "The plugin `hosts` gives fixed answers, like the file /etc/hosts. It does not ask a server."
+      - id: d
+        text: "corp.example:53 { kubernetes 10.1.2.3 }"
+        why: "The plugin `kubernetes` answers names of Services and Pods from the Kubernetes API."
+    answer: [a]
+    explanation: "A Corefile has one server block for each zone. The most specific zone wins, so the block `.:53` still handles all the other names. `forward . <IP>` sends all queries of the block to that server."
+    docs:
+      - https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/
+    glossary: [coredns, net-corefile]
+
+  - id: ckne-svc-006
+    difficulty: 2
+    type: single
+    question: "A Pod in the namespace shop runs `curl http://api.example.com`. The DNS server gets several failed queries like api.example.com.shop.svc.cluster.local first. Why?"
+    options:
+      - id: a
+        text: "CoreDNS does not have the plugin `cache`"
+        why: "The cache makes repeated answers faster. It does not change which names the Pod asks for."
+      - id: b
+        text: "The Pod has the DNS policy `Default`"
+        why: "With `Default`, the Pod uses the DNS settings of the node, without the cluster search list."
+      - id: c
+        text: "The name has fewer than 5 dots, so the search list is used first"
+      - id: d
+        text: "The Service api exists in the namespace shop"
+        why: "Then the first query would have an answer. The question says that the queries fail."
+    answer: [c]
+    explanation: "The file `/etc/resolv.conf` of a Pod has `ndots:5` and a search list. A name with fewer than 5 dots is first tried with each search domain. A dot at the end (`api.example.com.`) or a lower `ndots` in `dnsConfig` avoids the extra queries."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+    glossary: [net-ndots, coredns]
+
+  - id: ckne-svc-007
+    difficulty: 1
+    type: single
+    question: "What does DNS return for a headless Service (clusterIP: None) with a selector?"
+    options:
+      - id: a
+        text: "One virtual IP address that kube-proxy handles"
+        why: "A headless Service has no virtual IP address."
+      - id: b
+        text: "The IP addresses of the ready Pods"
+      - id: c
+        text: "The IP addresses of the nodes"
+        why: "Node addresses are used with NodePort Services, and you do not get them from the Service name."
+      - id: d
+        text: "The name of another DNS record"
+        why: "That is a Service of type ExternalName (a CNAME record)."
+    answer: [b]
+    explanation: "The client gets all the Pod addresses and selects one itself. StatefulSets use a headless Service to give every Pod its own DNS name."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/service/
+      - https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+    glossary: [headless-service]
+
+  - id: ckne-svc-008
+    difficulty: 3
+    type: single
+    question: "During every rolling update, a few requests to a Service fail with \"connection refused\". The new Pods have a correct readiness probe. The application stops at once when it gets SIGTERM. What is the best fix?"
+    options:
+      - id: a
+        text: "Make the readiness probe period shorter for all Pods"
+        why: "It helps to find broken Pods, but the old Pods still stop before all nodes know about it."
+      - id: b
+        text: "Use a headless Service, so that clients know the Pods"
+        why: "Clients can keep old addresses in their DNS cache, so this makes the problem worse."
+      - id: c
+        text: "Set terminationGracePeriodSeconds to 0 for a fast stop"
+        why: "Then Kubernetes kills the container at once, and more requests fail."
+      - id: d
+        text: "Add a preStop sleep of a few seconds, so that the endpoint is removed first"
+    answer: [d]
+    explanation: "Kubernetes sends SIGTERM and removes the Pod from the endpoints at the SAME time. The nodes need a moment to learn the change. A short `preStop` sleep keeps the old Pod working during this time."
+    docs:
+      - https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+      - https://kubernetes.io/docs/tutorials/services/pods-and-endpoint-termination-flow/
+    glossary: [endpointslice, probe]
+
+  - id: ckne-svc-009
+    difficulty: 2
+    type: single
+    question: "In the Gateway API, who normally creates which object?"
+    options:
+      - id: a
+        text: "The platform team creates the Gateway; application teams create HTTPRoutes"
+      - id: b
+        text: "The platform team creates the HTTPRoutes; application teams create the GatewayClass"
+        why: "A GatewayClass is for the whole cluster. The provider or the platform team makes it."
+      - id: c
+        text: "The application teams create one Gateway for every HTTPRoute"
+        why: "It is possible, but one Gateway is normally shared. It often costs a load balancer."
+      - id: d
+        text: "CoreDNS creates the Gateway; the platform team creates the HTTPRoutes"
+        why: "CoreDNS only answers DNS queries."
+    answer: [a]
+    explanation: "The Gateway API has roles: the infrastructure provider (GatewayClass), the cluster operator (Gateway) and the application developer (routes). With Ingress, everything is in one object."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/gateway/
+    glossary: [gateway-api, httproute]
+
+  - id: ckne-svc-010
+    difficulty: 3
+    type: single
+    question: "An HTTPRoute in the namespace web uses a Service in the namespace data as its backend. The route has the condition ResolvedRefs=False with the reason RefNotPermitted. What do you create?"
+    options:
+      - id: a
+        text: "A NetworkPolicy in web that allows traffic to data"
+        why: "A NetworkPolicy controls packets between Pods. It does not change the status of a route."
+      - id: b
+        text: "A RoleBinding in data for the ServiceAccount of the Pods"
+        why: "RBAC controls requests to the Kubernetes API, not references of the Gateway API."
+      - id: c
+        text: "A ReferenceGrant in data that allows HTTPRoutes from web"
+      - id: d
+        text: "A ReferenceGrant in web that allows Services from data"
+        why: "The grant must be in the namespace of the TARGET. Otherwise anybody could give themselves the permission."
+    answer: [c]
+    explanation: "A reference to another namespace needs the permission of the owner of the target. The ReferenceGrant says `from` (kind and namespace of the route) and `to` (kind, and optionally the name)."
+    docs:
+      - https://gateway-api.sigs.k8s.io/reference/api-types/referencegrant/
+    glossary: [net-referencegrant, httproute]
+
+  - id: ckne-svc-011
+    difficulty: 2
+    type: single
+    question: "Which command shows that a Service has no ready endpoints because of a wrong selector?"
+    options:
+      - id: a
+        text: "kubectl get endpointslice -l kubernetes.io/service-name=web"
+      - id: b
+        text: "kubectl get service web -o wide --show-labels"
+        why: "It shows the selector and the labels of the Service, but not if a Pod matches."
+      - id: c
+        text: "kubectl auth can-i get endpointslices"
+        why: "It checks your own permissions in the Kubernetes API."
+      - id: d
+        text: "kubectl rollout status deployment web"
+        why: "The Deployment can be healthy when the selector of the Service is wrong."
+    answer: [a]
+    explanation: "With a wrong selector the list of endpoints is empty (`<unset>`). Compare `kubectl get svc web -o jsonpath='{.spec.selector}'` with `kubectl get pods --show-labels`."
+    docs:
+      - https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/
+    glossary: [endpointslice]

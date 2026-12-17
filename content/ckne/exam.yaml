@@ -1,0 +1,27 @@
+# CKNE - Certified Kubernetes Network Engineer (Linux Foundation / CNCF).
+# Domains and weights: https://training.linuxfoundation.org/certification/certified-kubernetes-network-engineer-ckne/
+# and https://github.com/cncf/curriculum/blob/main/ckne/README.md (checked 2026-12). Exam facts:
+# https://docs.linuxfoundation.org/tc-docs/certification/important-instructions-ckne and
+# https://docs.linuxfoundation.org/tc-docs/certification/frequently-asked-questions-ckne
+id: ckne
+name: Certified Kubernetes Network Engineer (CKNE)
+format: >-
+  The real CKNE exam is hands-on (performance-based): 15-20 tasks that you solve in a Linux remote
+  desktop in 2 hours. There are no multiple-choice questions in the real exam. This multiple-choice
+  bank is only for learning the concepts and the English words; practise the real skills in the Labs
+  tab (real clusters with Cilium, Hubble, the Gateway API, cert-manager and Istio).
+exam_minutes: 120
+exam_questions: 40
+passing_score: 67
+facts_note: >-
+  Official (Linux Foundation): online, proctored, performance-based, 2 hours, 15-20 tasks, passing
+  score 67%, one free retake, certification valid 2 years, domain weights as below. The exam
+  environment runs Kubernetes v1.37 (checked 2026-12). During the exam you may open the Kubernetes,
+  Cilium and Istio docs. The number of questions (40) for a timed practice session here is our choice;
+  the real exam has no questions.
+domains:
+  - { id: cni, name: "Core Infrastructure and CNI", weight: 15 }
+  - { id: services-dns, name: "Service Networking and DNS", weight: 25 }
+  - { id: traffic, name: "Advanced Traffic Management", weight: 20 }
+  - { id: security, name: "Network Security and Policy", weight: 25 }
+  - { id: observability, name: "Observability", weight: 15 }

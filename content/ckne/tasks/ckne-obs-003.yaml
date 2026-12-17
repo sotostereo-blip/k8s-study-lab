@@ -1,0 +1,118 @@
+id: ckne-obs-003
+title: Find the slow service with tracing
+domain: observability
+difficulty: 3
+minutes: 14
+environment: istio
+mock_exam: false   # another environment than the mock exam
+setup: |
+  kubectl create namespace tracing
+  kubectl apply -n tracing -f - <<'YAML'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata: { name: jaeger }
+  spec:
+    selector: { matchLabels: { app: jaeger } }
+    template:
+      metadata: { labels: { app: jaeger } }
+      spec:
+        containers: [{ name: jaeger, image: "jaegertracing/jaeger:2.20.0" }]
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata: { name: jaeger }
+  spec:
+    type: NodePort
+    selector: { app: jaeger }
+    ports:
+      - { name: grpc-otlp, port: 4317 }
+      - { name: http-query, port: 16686, nodePort: 30686 }
+  YAML
+  kubectl -n istio-system get cm istio -o jsonpath='{.data.mesh}' > /tmp/mesh.yaml
+  yq -i '.extensionProviders += [{"name": "jaeger", "opentelemetry": {"service": "jaeger.tracing.svc.cluster.local", "port": 4317}}]' /tmp/mesh.yaml
+  kubectl -n istio-system create cm istio --from-file=mesh=/tmp/mesh.yaml --from-literal=meshNetworks='networks: {}' --dry-run=client -o yaml | kubectl -n istio-system patch cm istio --patch-file /dev/stdin
+  lab-app ns travel inject
+  lab-app client travel visitor
+  for x in web:prices prices:seats seats:weather; do
+    s=${x%:*} t=${x#*:}
+    [ $s = web ] && loc="location / { proxy_pass http://prices/; } location /wait { return 404; }"
+    [ $s = prices ] && loc="location / { proxy_pass http://seats/; }"
+    [ $s = seats ] && loc="location / { proxy_pass http://weather:8000/delay/2; proxy_set_header Host weather; }"
+    kubectl apply -n travel -f - <<YAML
+  apiVersion: v1
+  kind: ConfigMap
+  metadata: { name: $s }
+  data: { default.conf: "server { listen 80; proxy_http_version 1.1; $loc }" }
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata: { name: $s }
+  spec: { selector: { app: $s }, ports: [{ name: http, port: 80 }] }
+  ---
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata: { name: $s }
+  spec:
+    selector: { matchLabels: { app: $s } }
+    template:
+      metadata: { labels: { app: $s } }
+      spec:
+        containers: [{ name: web, image: "nginx:1.27-alpine", volumeMounts: [{ name: c, mountPath: /etc/nginx/conf.d }] }]
+        volumes: [{ name: c, configMap: { name: $s } }]
+  YAML
+  done
+  lab-app httpbin travel weather
+  kubectl -n tracing rollout status deploy/jaeger --timeout=240s
+  lab-app wait travel
+task: |
+  A request to the Service `web` in the namespace `travel` takes more than 2 seconds. One request goes
+  through several services. **Jaeger** runs in the namespace `tracing`, and Istio already knows it as the
+  extension provider `jaeger`, but no traces arrive.
+
+  1. Create the Telemetry object `tracing` in the namespace `travel`: send traces to the provider `jaeger`
+     for **100%** of the requests.
+  2. Send some requests: `lab-app curl travel visitor http://web`
+  3. Look at a trace (Jaeger answers on `http://server:30686`; the API is
+     `http://server:30686/api/traces?service=web.travel`). Write the name of the Deployment that **causes**
+     the delay to `/root/slow-service.txt`.
+checks:
+  - name: Telemetry `tracing` sends 100% of the requests to jaeger
+    run: |
+      kubectl -n travel get telemetry tracing -o json | jq -e '
+        .spec.tracing[0].providers[0].name == "jaeger" and .spec.tracing[0].randomSamplingPercentage == 100'
+  - name: Jaeger has a trace that goes through at least 4 services
+    run: |
+      lab-app curl travel visitor -o /dev/null http://web
+      sleep 12
+      curl -s "http://server:30686/api/traces?service=web.travel&limit=50" | jq -e '
+        any(.data[]?; ([.processes[].serviceName] | unique | length) >= 4)'
+  - name: slow-service.txt has the right name
+    run: '[ "$(tr -d "[:space:]" < /root/slow-service.txt)" = weather ]'
+  - name: The application still runs unchanged
+    run: |
+      [ "$(kubectl -n travel get deploy -o jsonpath='{.items[*].metadata.generation}' | tr ' ' '\n' | sort -u)" = 1 ]
+    guard: true
+solution: |
+  cat <<'YAML' | kubectl apply -f -
+  apiVersion: telemetry.istio.io/v1
+  kind: Telemetry
+  metadata: { name: tracing, namespace: travel }
+  spec:
+    tracing:
+      - providers: [{ name: jaeger }]
+        randomSamplingPercentage: 100
+  YAML
+  sleep 5
+  for i in 1 2 3; do lab-app curl travel visitor -o /dev/null -w '%{time_total}\n' http://web; done
+  sleep 10
+  # duration of every span in the newest trace, in milliseconds
+  curl -s 'http://server:30686/api/traces?service=web.travel&limit=1' | jq -r '
+    .data[0] as $t | $t.spans | sort_by(.startTime)[] | "\($t.processes[.processID].serviceName)\t\(.duration / 1000) ms\t\(.operationName)"'
+  echo weather > /root/slow-service.txt
+  # web, prices and seats are slow only because they WAIT: their spans contain the span of weather.
+  # The cause is the last span that is long and has no long child span.
+  # The proxy makes the spans, but the application must copy the trace headers (traceparent) to the next
+  # request. Here nginx sends them on.
+docs:
+  - https://istio.io/latest/docs/tasks/observability/distributed-tracing/telemetry-api/
+  - https://istio.io/latest/docs/tasks/observability/distributed-tracing/overview/

@@ -1,0 +1,51 @@
+id: ckne-sec-003
+title: Encrypt the traffic between the nodes
+domain: security
+difficulty: 2
+minutes: 8
+environment: ckne
+task: |
+  Packets between Pods on different nodes now travel without encryption. Enable **transparent
+  encryption with WireGuard** in Cilium, for the traffic between Pods:
+
+  1. Change the Helm release `cilium` (namespace `kube-system`, chart `/opt/charts/cilium.tgz`) and keep
+     all its other values.
+  2. Make sure that the Cilium agents use the new configuration.
+  3. Write the name of the WireGuard network interface that Cilium creates on the nodes to
+     `/root/wg-interface.txt`.
+checks:
+  - name: Both agents encrypt with WireGuard and know the other node
+    run: |
+      for p in $(kubectl -n kube-system get pod -l k8s-app=cilium -o name); do
+        s=$(kubectl -n kube-system exec "$p" -c cilium-agent -- cilium-dbg encrypt status)
+        echo "$s" | grep -i 'Encryption: *Wireguard' && echo "$s" | grep -i 'Number of peers: *1' || exit 1
+      done
+  - name: The Helm release has WireGuard encryption and kept its other values
+    run: |
+      helm get values cilium -n kube-system -o json | jq -e '
+        .encryption.enabled == true and .encryption.type == "wireguard"
+        and .kubeProxyReplacement == true and .gatewayAPI.enabled == true and .hubble.relay.enabled == true'
+  - name: wg-interface.txt has the name of the interface
+    run: '[ "$(tr -d "[:space:]" < /root/wg-interface.txt)" = cilium_wg0 ]'
+  - name: Cilium is healthy on both nodes
+    run: kubectl -n kube-system rollout status ds/cilium --timeout=60s
+    guard: true
+solution: |
+  helm upgrade cilium /opt/charts/cilium.tgz -n kube-system --reuse-values \
+    --set encryption.enabled=true --set encryption.type=wireguard
+  kubectl -n kube-system rollout restart ds/cilium
+  kubectl -n kube-system rollout status ds/cilium
+  kubectl -n kube-system exec ds/cilium -c cilium-agent -- cilium-dbg encrypt status
+  ssh node01 wg show                     # interface: cilium_wg0, with the other node as a peer
+  echo cilium_wg0 > /root/wg-interface.txt
+  # Every node makes its own key pair and shares the public key in its CiliumNode object.
+  # encryption.nodeEncryption=true would also encrypt traffic from node to node and from node to Pod.
+auto_solution: |
+  set -e
+  helm upgrade cilium /opt/charts/cilium.tgz -n kube-system --reuse-values \
+    --set encryption.enabled=true --set encryption.type=wireguard
+  kubectl -n kube-system rollout restart ds/cilium
+  kubectl -n kube-system rollout status ds/cilium --timeout=240s
+  ssh -n node01 wg show | awk '/^interface/{print $2}' > /root/wg-interface.txt
+docs:
+  - https://docs.cilium.io/en/stable/security/network/encryption-wireguard/

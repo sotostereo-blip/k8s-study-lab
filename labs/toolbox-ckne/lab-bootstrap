@@ -1,0 +1,28 @@
+#!/bin/bash
+# Runs once in the background at lab start. Log: /var/log/lab-bootstrap.log
+#   LAB_PROFILE=cilium  Gateway API CRDs, Cilium (kube-proxy replacement, Hubble, BGP, egress gateway), cert-manager
+#   LAB_PROFILE=bare    nothing: the cluster has kube-proxy but no CNI plugin
+#   LAB_PROFILE=mesh    one Cilium per cluster in LAB_CLUSTERS, ready for Cluster Mesh (not connected)
+exec >>/var/log/lab-bootstrap.log 2>&1
+set -x
+case "${LAB_PROFILE:-cilium}" in
+  cilium)
+    until kubectl apply --server-side -f /opt/charts/gateway-api.yaml; do sleep 3; done
+    until helm upgrade --install cilium /opt/charts/cilium.tgz -n kube-system -f /opt/lab/cilium.yaml; do sleep 5; done
+    until helm upgrade --install cert-manager /opt/charts/cert-manager.tgz -n cert-manager --create-namespace \
+      --set crds.enabled=true --set startupapicheck.enabled=false --set config.gatewayAPI.enabled=true; do sleep 5; done
+    # an address (reachable from the terminal) for the Service of every Gateway
+    net=$(getent hosts controlplane | awk '{print $1}' | cut -d. -f1-3)
+    until sed "s/@NET@/$net/g" /opt/lab/gateway-ips.yaml | kubectl apply -f -; do sleep 3; done ;;
+  mesh)
+    # one CA for every cluster, so the clusters can trust each other
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=Cilium CA" -keyout /root/.ca.key -out /root/.ca.crt
+    id=1
+    for c in $LAB_CLUSTERS; do
+      until helm upgrade --install cilium /opt/charts/cilium.tgz --kube-context "$c" -n kube-system -f /opt/lab/mesh.yaml \
+        --set cluster.name="$c" --set cluster.id=$id --set k8sServiceHost="$c" \
+        --set tls.ca.cert="$(base64 -w0 /root/.ca.crt)" --set tls.ca.key="$(base64 -w0 /root/.ca.key)"; do sleep 5; done
+      id=$((id+1))
+    done ;;
+esac
+touch /run/lab-bootstrap.done

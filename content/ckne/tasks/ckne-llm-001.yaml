@@ -1,0 +1,88 @@
+id: ckne-llm-001
+title: Route LLM requests by model
+domain: traffic
+difficulty: 3
+minutes: 10
+environment: ckne
+setup: |
+  lab-net web llm small-model
+  lab-net web llm large-v1
+  lab-net web llm large-v2
+  lab-net wait llm
+  kubectl apply -f - <<'YAML'
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: Gateway
+  metadata: { name: ai-gateway, namespace: llm }
+  spec:
+    gatewayClassName: cilium
+    listeners: [{ name: http, protocol: HTTP, port: 80 }]
+  YAML
+task: |
+  In the namespace `llm`, three Services answer LLM requests on port 80: `small-model` (cheap),
+  `large-v1` (expensive) and `large-v2` (the new version of the large model). Clients put the model
+  name in the HTTP header `x-model`. The Gateway `ai-gateway` exists.
+
+  Create the HTTPRoute `models` for the path prefix `/v1/`:
+
+  1. `x-model: large` goes to the large model: **90%** to `large-v1` and **10%** to `large-v2`. Long
+     answers need time: the request timeout is **300 seconds**.
+  2. Every other request goes to `small-model`, with a request timeout of **30 seconds**.
+
+  In both cases, replace the path prefix `/v1/` with `/` (the test servers answer on `/hostname`).
+
+  Test: `curl -H 'x-model: large' http://<address of the Gateway>/v1/hostname`
+checks:
+  - name: Requests with x-model large only go to the large model
+    run: |
+      ip=$(kubectl -n llm get gateway ai-gateway -o jsonpath='{.status.addresses[0].value}')
+      out=$(for i in $(seq 10); do curl -s --max-time 5 -H 'x-model: large' "http://$ip/v1/hostname"; echo; done)
+      [ "$(echo "$out" | grep -c '^large-v')" = 10 ]
+  - name: Other requests go to the small model
+    run: |
+      ip=$(kubectl -n llm get gateway ai-gateway -o jsonpath='{.status.addresses[0].value}')
+      curl -s --max-time 5 "http://$ip/v1/hostname" | grep '^small-model-' &&
+      curl -s --max-time 5 -H 'x-model: tiny' "http://$ip/v1/hostname" | grep '^small-model-'
+  - name: The large model is split 90/10 and has a timeout of 300 seconds
+    run: |
+      kubectl -n llm get httproute models -o json | jq -e '
+        [.spec.rules[] | select(any(.matches[]?.headers[]?; .value == "large"))] as $r
+        | ($r | length) == 1
+        and ([$r[0].backendRefs[] | {(.name): .weight}] | add | (.["large-v1"] == 9 * .["large-v2"] and .["large-v2"] > 0))
+        and ($r[0].timeouts.request | IN("300s", "5m", "5m0s"))'
+  - name: The rule of the small model has a timeout of 30 seconds
+    run: |
+      kubectl -n llm get httproute models -o json | jq -e '
+        any(.spec.rules[]; .backendRefs[0].name == "small-model" and .timeouts.request == "30s")'
+solution: |
+  cat <<'YAML' | kubectl apply -f -
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: HTTPRoute
+  metadata: { name: models, namespace: llm }
+  spec:
+    parentRefs: [{ name: ai-gateway }]
+    rules:
+      - matches:
+          - path: { type: PathPrefix, value: /v1/ }
+            headers: [{ name: x-model, value: large }]
+        filters:
+          - type: URLRewrite
+            urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+        timeouts: { request: 300s }
+        backendRefs:
+          - { name: large-v1, port: 80, weight: 90 }
+          - { name: large-v2, port: 80, weight: 10 }
+      - matches: [{ path: { type: PathPrefix, value: /v1/ } }]
+        filters:
+          - type: URLRewrite
+            urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+        timeouts: { request: 30s }
+        backendRefs: [{ name: small-model, port: 80 }]
+  YAML
+  IP=$(kubectl -n llm get gateway ai-gateway -o jsonpath='{.status.addresses[0].value}')
+  for i in $(seq 10); do curl -s -H 'x-model: large' http://$IP/v1/hostname; echo; done
+  # With the Gateway API Inference Extension, the backend can be an InferencePool: an "endpoint picker"
+  # then chooses the model server with the shortest queue or the best cache, not only by weight.
+docs:
+  - https://kubernetes.io/docs/concepts/services-networking/gateway/
+  - https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/splitting/
+  - https://gateway-api-inference-extension.sigs.k8s.io/

@@ -1,0 +1,6 @@
+Host controlplane node01 east west
+    User root
+    IdentityFile /lab/ssh/id_ed25519
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    LogLevel ERROR

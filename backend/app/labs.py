@@ -64,13 +64,19 @@ def base_images(labs_dir: Path, env: str) -> list[tuple[str, str, str]]:
     """Lab images built FROM another lab image (e.g. the Argo CD toolbox is FROM
     k8s-study-lab/toolbox:3). `docker compose up --build` cannot build that base first, so the
     caller must. Returns (image, environment, service) for each base image the environment needs:
-    build it with `docker compose -f envs/<environment>/compose.yaml build <service>` (BuildKit)."""
+    build it with `docker compose -f envs/<environment>/compose.yaml build <service>` (BuildKit).
+    A base can have its own base (toolbox-ckne <- toolbox-kubeadm <- toolbox): the order is build order."""
     built = lab_builds(labs_dir)
     need = []
-    for _, _, ctx in env_builds(labs_dir, env):
+
+    def add(ctx: Path) -> None:
         for img in bases_of(ctx):
             if img in built and (img, *built[img][:2]) not in need:
+                add(built[img][2])
                 need.append((img, *built[img][:2]))
+
+    for _, _, ctx in env_builds(labs_dir, env):
+        add(ctx)
     return need
 
 

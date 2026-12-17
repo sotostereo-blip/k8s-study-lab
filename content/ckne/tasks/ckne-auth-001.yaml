@@ -1,0 +1,68 @@
+id: ckne-auth-001
+title: Who may call which path (Istio mTLS and identity)
+domain: security
+difficulty: 3
+minutes: 12
+environment: istio
+mock_exam: false   # another environment than the mock exam
+setup: |
+  lab-app ns bank inject
+  lab-app ns legacy-net
+  lab-app httpbin bank ledger
+  lab-app client bank teller
+  lab-app client bank auditor
+  lab-app client legacy-net scanner
+  lab-app wait bank; lab-app wait legacy-net
+task: |
+  Istio runs in this cluster. In the namespace `bank`, the Service `ledger` (port 8000) is called by two
+  clients with their own ServiceAccounts: `teller` and `auditor`. The Pod `scanner` in `legacy-net` has no
+  sidecar proxy.
+
+  1. Create the PeerAuthentication `default` in `bank`: every workload accepts **only mutual TLS**.
+  2. Create the AuthorizationPolicy `ledger-access` in `bank` for the Pods `app: ledger`:
+     - the ServiceAccount `teller` may send `GET` and `POST` requests to any path;
+     - the ServiceAccount `auditor` may only send `GET` requests to the path `/status/*`;
+     - everything else is denied.
+
+  Test: `lab-app curl bank auditor -o /dev/null -w '%{http_code}\n' http://ledger:8000/status/200`
+checks:
+  - name: Pods without a sidecar cannot connect
+    run: |
+      kubectl -n bank get peerauthentication default -o json | jq -e '.spec.mtls.mode == "STRICT" and (.spec.selector == null)' &&
+      ! lab-app curl legacy-net scanner http://ledger.bank:8000/status/200
+  - name: teller may send GET and POST, but not DELETE
+    run: |
+      c() { lab-app curl bank teller -o /dev/null -w '%{http_code}' "$@"; }
+      [ "$(c http://ledger:8000/get)" = 200 ] && [ "$(c -X POST http://ledger:8000/post)" = 200 ] &&
+      [ "$(c -X DELETE http://ledger:8000/delete)" = 403 ]
+  - name: auditor may only GET /status/*
+    run: |
+      c() { lab-app curl bank auditor -o /dev/null -w '%{http_code}' "$@"; }
+      [ "$(c http://ledger:8000/status/200)" = 200 ] && [ "$(c http://ledger:8000/get)" = 403 ] &&
+      [ "$(c -X POST http://ledger:8000/status/200)" = 403 ]
+solution: |
+  cat <<'YAML' | kubectl apply -n bank -f -
+  apiVersion: security.istio.io/v1
+  kind: PeerAuthentication
+  metadata: { name: default }
+  spec:
+    mtls: { mode: STRICT }
+  ---
+  apiVersion: security.istio.io/v1
+  kind: AuthorizationPolicy
+  metadata: { name: ledger-access }
+  spec:
+    selector: { matchLabels: { app: ledger } }
+    action: ALLOW
+    rules:
+      - from: [{ source: { principals: ["cluster.local/ns/bank/sa/teller"] } }]
+        to: [{ operation: { methods: [GET, POST] } }]
+      - from: [{ source: { principals: ["cluster.local/ns/bank/sa/auditor"] } }]
+        to: [{ operation: { methods: [GET], paths: ["/status/*"] } }]
+  YAML
+  # PeerAuthentication = authentication (who are you? the identity is in the mTLS certificate).
+  # AuthorizationPolicy = authorization (what may you do?). One ALLOW policy denies everything that does
+  # not match one of its rules.
+docs:
+  - https://istio.io/latest/docs/reference/config/security/authorization-policy/
+  - https://istio.io/latest/docs/tasks/security/authentication/authn-policy/

@@ -1,0 +1,39 @@
+# CKNE: a 2-node kubeadm cluster (v1.37) with Cilium 1.20 and no kube-proxy + a host outside the cluster.
+#   controlplane, node01: kubeadm nodes (both run Pods); Cilium is installed by the terminal at start
+#   router: BGP router (FRR), web server that shows the client IP, and a DNS server for corp.lab
+#   toolbox: kubectl, helm, cilium, hubble + `ssh controlplane`, `ssh node01`
+x-node: &node
+  build: ../../ckne-node
+  image: k8s-study-lab/ckne-node:1
+  privileged: true
+  cgroup: private
+  security_opt: [seccomp=unconfined, apparmor=unconfined]
+  tmpfs: ["/tmp", "/run"]
+  stop_signal: SIGRTMIN+3
+  stop_grace_period: 20s
+  volumes: ["lab:/lab", "/var", "/lib/modules:/lib/modules:ro"]
+services:
+  controlplane:
+    <<: *node
+    hostname: controlplane
+    environment: { container: docker, LAB_KUBE_PROXY: "no" }
+  node01:
+    <<: *node
+    hostname: node01
+    environment: { container: docker, LAB_JOIN: controlplane }
+  router:
+    build: ../../ckne-router
+    image: k8s-study-lab/ckne-router:1
+    hostname: router
+    privileged: true
+    volumes: ["lab:/lab"]
+  toolbox:
+    build: ../../toolbox-ckne
+    image: k8s-study-lab/toolbox-ckne:1
+    depends_on: [controlplane, node01, router]
+    cap_add: [NET_ADMIN]
+    environment: { LAB_PROFILE: cilium }
+    ports: ["127.0.0.1:${TERMINAL_PORT:-7681}:7681"]
+    volumes: ["lab:/lab"]
+volumes:
+  lab: {}

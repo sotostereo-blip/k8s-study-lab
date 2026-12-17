@@ -1,0 +1,73 @@
+id: ckne-egress-001
+title: A fixed IP address for outgoing traffic
+domain: traffic
+difficulty: 2
+minutes: 8
+environment: ckne
+setup: |
+  lab-net client partner probe controlplane
+  kubectl -n partner label pod probe role=sender
+  lab-net client partner other controlplane
+  lab-net wait partner
+  net=$(getent hosts node01 | awk '{print $1}' | cut -d. -f1-3)
+  plen=$(ssh -n node01 "ip -4 -o addr show eth0 | awk 'NR==1{print \$4}' | cut -d/ -f2")
+  ssh -n node01 "ip addr replace $net.200/$plen dev eth0"
+  mkdir -p /root/partner
+  echo "$net.200" > /root/partner/egress-ip.txt
+  getent hosts router | awk '{print $1}' > /root/partner/server-ip.txt
+  kubectl label node node01 egress=partner --overwrite
+task: |
+  A partner company allows only **one** IP address in its firewall. The address is in
+  `/root/partner/egress-ip.txt` (it already exists on the node `node01`, which has the label
+  `egress: partner`). The server of the partner is in `/root/partner/server-ip.txt`; it answers with the
+  client IP address it sees.
+
+  Create a `CiliumEgressGatewayPolicy` `partner-egress`:
+
+  - it selects only the Pods with the label `role: sender` in the namespace `partner`;
+  - it applies only to traffic to the IP address of the partner server (`/32`);
+  - the traffic leaves the cluster through the node with the label `egress: partner` and with the address
+    of the file.
+
+  Test: `lab-net curl partner probe http://$(cat /root/partner/server-ip.txt)`
+checks:
+  - name: The server sees the fixed address for the Pod probe
+    run: |
+      lab-net curl partner probe "http://$(cat /root/partner/server-ip.txt)" | grep -x "client=$(cat /root/partner/egress-ip.txt)"
+  - name: The policy is only for role=sender in the namespace partner
+    run: |
+      kubectl get ciliumegressgatewaypolicy partner-egress -o json | jq -e '
+        .spec.selectors[0].podSelector.matchLabels as $l
+        | $l.role == "sender" and ($l["io.kubernetes.pod.namespace"] == "partner"
+          or .spec.selectors[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "partner")'
+  - name: The policy is only for the partner server
+    run: |
+      kubectl get ciliumegressgatewaypolicy partner-egress -o json | jq -e --arg c "$(cat /root/partner/server-ip.txt)/32" '.spec.destinationCIDRs == [$c]'
+  - name: The Pod other does not use the fixed address
+    run: |
+      out=$(lab-net curl partner other "http://$(cat /root/partner/server-ip.txt)")
+      echo "$out" | grep '^client=' && [ "$out" != "client=$(cat /root/partner/egress-ip.txt)" ]
+    guard: true
+solution: |
+  EIP=$(cat /root/partner/egress-ip.txt); SRV=$(cat /root/partner/server-ip.txt)
+  lab-net curl partner probe http://$SRV          # now: the address of the node of the Pod
+  cat <<YAML | kubectl apply -f -
+  apiVersion: cilium.io/v2
+  kind: CiliumEgressGatewayPolicy
+  metadata: { name: partner-egress }
+  spec:
+    selectors:
+      - podSelector:
+          matchLabels:
+            io.kubernetes.pod.namespace: partner
+            role: sender
+    destinationCIDRs: ["$SRV/32"]
+    egressGateway:
+      nodeSelector: { matchLabels: { egress: partner } }
+      egressIP: $EIP
+  YAML
+  lab-net curl partner probe http://$SRV
+  # The packet goes from controlplane to the gateway node (node01), and node01 changes the source
+  # address to the egress IP (SNAT).
+docs:
+  - https://docs.cilium.io/en/stable/network/egress-gateway/egress-gateway/

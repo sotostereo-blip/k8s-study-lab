@@ -1,0 +1,54 @@
+#!/bin/bash
+# Small apps for the CKNE lab tasks (used by the task setups and checks; you may use it too).
+#   lab-net web NS NAME [REPLICAS] [NODE]   Deployment + Service NAME (port 80 -> 8080); answers its Pod name
+#   lab-net client NS NAME [NODE]           Pod NAME with network tools (agnhost: curl, dig, nc)
+#   lab-net curl NS NAME CURL-ARGS...       curl -s --max-time 5 from the Pod NAME
+#   lab-net wait NS                         wait until every Pod in NS is Ready
+# KCTX=<context> uses another cluster.
+set -e
+k="kubectl ${KCTX:+--context $KCTX}"
+img=registry.k8s.io/e2e-test-images/agnhost:2.57
+cmd=$1; ns=$2; shift 2 || { sed -n '2,7p' "$0"; exit 1; }
+[ "$cmd" = web ] || [ "$cmd" = client ] && { $k create ns "$ns" --dry-run=client -o yaml | $k apply -f - >/dev/null; }
+case "$cmd" in
+  web)
+    $k apply -n "$ns" -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Service
+metadata: { name: $1, labels: { app: $1 } }
+spec: { selector: { app: $1 }, ports: [{ name: http, port: 80, targetPort: 8080 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: $1, labels: { app: $1 } }
+spec:
+  replicas: ${2:-1}
+  selector: { matchLabels: { app: $1 } }
+  template:
+    metadata: { labels: { app: $1 } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      ${3:+nodeSelector: { kubernetes.io/hostname: $3 \}}
+      containers:
+        - { name: web, image: "$img", args: [netexec, "--http-port=8080"], ports: [{ containerPort: 8080 }] }
+YAML
+    ;;
+  client)
+    $k apply -n "$ns" -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: { name: $1, labels: { app: $1 } }
+spec:
+  terminationGracePeriodSeconds: 1
+  ${2:+nodeSelector: { kubernetes.io/hostname: $2 \}}
+  containers: [{ name: client, image: "$img", args: [pause] }]
+YAML
+    ;;
+  wait)
+    sleep 2
+    for d in $($k -n "$ns" get deploy,ds -o name); do $k -n "$ns" rollout status "$d" --timeout=180s >/dev/null; done
+    for _ in 1 2 3; do $k -n "$ns" wait --for=condition=Ready pod --all --timeout=120s >/dev/null 2>&1 && exit 0; sleep 3; done
+    exit 1 ;;
+  curl) p=$1; shift; exec $k -n "$ns" exec "$p" -- curl -s --max-time 5 "$@" ;;
+  *) sed -n '2,7p' "$0"; exit 1 ;;
+esac

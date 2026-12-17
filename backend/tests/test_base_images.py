@@ -11,6 +11,9 @@ def test_argocd_toolbox_needs_the_kubernetes_toolbox_first():
     assert "k8s-study-lab/toolbox:3" in (LABS / "envs" / env / "compose.yaml").read_text()
     assert [b[0] for b in base_images(LABS, "kubeadm")] == ["k8s-study-lab/toolbox:3"]
 
+    # a base of a base comes first
+    assert [b[0] for b in base_images(LABS, "ckne")] == ["k8s-study-lab/toolbox:3", "k8s-study-lab/toolbox-kubeadm:1"]
+
 
 def test_environments_built_from_public_images_need_nothing():
     for env in ("single-node", "linux", "gitea", "docker"):

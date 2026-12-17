@@ -1,0 +1,96 @@
+id: ckne-gw-001
+title: One Gateway for several teams
+domain: services-dns
+difficulty: 3
+minutes: 12
+environment: ckne
+setup: |
+  kubectl create namespace edge
+  lab-net web team-shop cart
+  lab-net web team-pay pay-api
+  kubectl create namespace team-guest
+  kubectl label namespace team-shop edge-access=yes
+  lab-net wait team-shop; lab-net wait team-pay
+task: |
+  The platform team owns one entry point. Only some teams may connect routes to it. The GatewayClass is
+  `cilium`.
+
+  1. In the namespace `edge`, create the Gateway `shared` with one HTTP listener `web` on port 80 for
+     the hostname `*.shop.lab`. Only namespaces with the label `edge-access: "yes"` may attach routes.
+  2. In `team-shop`, create the HTTPRoute `cart` for the hostname `www.shop.lab`:
+     - paths that start with `/pay` go to the Service `pay-api` (port 80) in the namespace `team-pay`;
+       remove the prefix `/pay` before the request goes to the Service;
+     - all other paths go to the Service `cart` (port 80).
+  3. In `team-pay`, allow this reference with a ReferenceGrant `from-shop` (HTTPRoutes of `team-shop`, only
+     to the Service `pay-api`).
+
+  Test: `curl -H 'Host: www.shop.lab' http://<address of the Gateway>/hostname` and `/pay/hostname`
+checks:
+  - name: Gateway shared is programmed and allows only labelled namespaces
+    run: |
+      kubectl -n edge get gateway shared -o json | jq -e '
+        (.status.conditions[] | select(.type == "Programmed") | .status) == "True"
+        and (.spec.listeners | length) == 1 and .spec.listeners[0].hostname == "*.shop.lab"
+        and .spec.listeners[0].allowedRoutes.namespaces.from == "Selector"
+        and .spec.listeners[0].allowedRoutes.namespaces.selector.matchLabels["edge-access"] == "yes"'
+  - name: ReferenceGrant from-shop allows only the Service pay-api
+    run: |
+      kubectl -n team-pay get referencegrant from-shop -o json | jq -e '
+        .spec.from == [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "namespace": "team-shop"}]
+        and (.spec.to | length) == 1 and .spec.to[0].kind == "Service" and .spec.to[0].name == "pay-api"'
+  - name: www.shop.lab/hostname answers from cart
+    run: |
+      ip=$(kubectl -n edge get gateway shared -o jsonpath='{.status.addresses[0].value}')
+      curl -s --max-time 5 -H 'Host: www.shop.lab' "http://$ip/hostname" | grep '^cart-'
+  - name: www.shop.lab/pay/hostname answers from pay-api
+    run: |
+      ip=$(kubectl -n edge get gateway shared -o jsonpath='{.status.addresses[0].value}')
+      curl -s --max-time 5 -H 'Host: www.shop.lab' "http://$ip/pay/hostname" | grep '^pay-api-'
+solution: |
+  cat <<'YAML' | kubectl apply -f -
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: Gateway
+  metadata: { name: shared, namespace: edge }
+  spec:
+    gatewayClassName: cilium
+    listeners:
+      - name: web
+        protocol: HTTP
+        port: 80
+        hostname: "*.shop.lab"
+        allowedRoutes:
+          namespaces:
+            from: Selector
+            selector: { matchLabels: { edge-access: "yes" } }
+  ---
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: HTTPRoute
+  metadata: { name: cart, namespace: team-shop }
+  spec:
+    parentRefs: [{ name: shared, namespace: edge }]
+    hostnames: [www.shop.lab]
+    rules:
+      - matches: [{ path: { type: PathPrefix, value: /pay } }]
+        filters:
+          - type: URLRewrite
+            urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+        backendRefs: [{ name: pay-api, namespace: team-pay, port: 80 }]
+      - backendRefs: [{ name: cart, port: 80 }]
+  ---
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: ReferenceGrant
+  metadata: { name: from-shop, namespace: team-pay }
+  spec:
+    from: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: team-shop }]
+    to: [{ group: "", kind: Service, name: pay-api }]
+  YAML
+  kubectl -n edge wait --for=condition=Programmed gateway/shared --timeout=90s
+  IP=$(kubectl -n edge get gateway shared -o jsonpath='{.status.addresses[0].value}')
+  curl -H 'Host: www.shop.lab' http://$IP/hostname; echo
+  curl -H 'Host: www.shop.lab' http://$IP/pay/hostname; echo
+  # allowedRoutes: the owner of the Gateway decides who may attach. ReferenceGrant: the owner of the
+  # Service decides who may send traffic to it from another namespace.
+docs:
+  - https://kubernetes.io/docs/concepts/services-networking/gateway/
+  - https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/gateway-api/
+  - https://gateway-api.sigs.k8s.io/reference/api-types/referencegrant/

@@ -1,0 +1,91 @@
+id: ckne-obs-001
+title: Find the blocked connection in the flow logs
+domain: observability
+difficulty: 2
+minutes: 9
+environment: ckne
+setup: |
+  lab-net web depot stock
+  lab-net client depot probe
+  kubectl apply -n depot -f - <<'YAML'
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: { name: stock-in }
+  spec:
+    podSelector: { matchLabels: { app: stock } }
+    policyTypes: [Ingress]
+    ingress:
+      - from: [{ podSelector: { matchLabels: { app: probe } } }]
+        ports: [{ port: 8080 }]
+      - from: [{ podSelector: { matchLabels: { app: label-printer } } }]
+        ports: [{ port: 8080 }]
+  YAML
+  kubectl apply -n depot -f - <<'YAML'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata: { name: printer }
+  spec:
+    selector: { matchLabels: { app: printer } }
+    template:
+      metadata: { labels: { app: printer } }
+      spec:
+        terminationGracePeriodSeconds: 1
+        containers:
+          - name: printer
+            image: curlimages/curl:8.16.0
+            command: [sh, -c, "while true; do curl -s --max-time 2 -o /dev/null http://stock/hostname; sleep 2; done"]
+  ---
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata: { name: crawler }
+  spec:
+    selector: { matchLabels: { app: crawler } }
+    template:
+      metadata: { labels: { app: crawler } }
+      spec:
+        terminationGracePeriodSeconds: 1
+        containers:
+          - name: crawler
+            image: curlimages/curl:8.16.0
+            command: [sh, -c, "while true; do curl -s --max-time 2 -o /dev/null http://stock:80/clientip; sleep 5; done"]
+  YAML
+  lab-net wait depot
+task: |
+  In the namespace `depot`, the label printer stopped: the Deployment `printer` cannot reach the Service
+  `stock`. Use the **Hubble** flow logs to see what is blocked.
+
+  1. Save the dropped flows of the namespace `depot` in JSON format to `/root/drops.json`
+     (at least 5 flows, one JSON object per line).
+  2. Repair the NetworkPolicy `stock-in`, so that the Pods of `printer` can connect. Do not change the Pods.
+  3. Another Deployment is also blocked, and that is correct: it must stay blocked. Write its name to
+     `/root/blocked.txt`.
+
+  Useful: `hubble observe -P -n depot` (`-P` opens the connection to the Hubble relay).
+checks:
+  - name: drops.json has at least 5 dropped flows of the namespace depot
+    run: |
+      [ "$(jq -c 'select(.flow.verdict == "DROPPED" and (.flow.source.namespace == "depot" or .flow.destination.namespace == "depot"))' /root/drops.json | wc -l)" -ge 5 ]
+  - name: printer reaches stock
+    run: kubectl -n depot exec deploy/printer -- curl -s --max-time 3 http://stock/hostname | grep '^stock-'
+  - name: blocked.txt has the name of the other blocked Deployment
+    run: '[ "$(tr -d "[:space:]" < /root/blocked.txt)" = crawler ]'
+  - name: crawler is still blocked
+    run: |
+      kubectl -n depot rollout status deploy/crawler --timeout=30s &&
+      ! kubectl -n depot exec deploy/crawler -- curl -s --max-time 3 http://stock/hostname
+    guard: true
+solution: |
+  hubble observe -P -n depot --verdict DROPPED --last 20
+  #  depot/printer-... (ID:...) <> depot/stock-...:8080 (http-alt) Policy denied DROPPED (TCP Flags: SYN)
+  #  depot/crawler-... <> depot/stock-...:8080 Policy denied DROPPED
+  hubble observe -P -n depot --verdict DROPPED --last 20 -o jsonpb > /root/drops.json
+
+  kubectl -n depot get netpol stock-in -o yaml            # allows app=label-printer, but the Pods have app=printer
+  kubectl -n depot get pods --show-labels
+  kubectl -n depot patch netpol stock-in --type=json \
+    -p '[{"op": "replace", "path": "/spec/ingress/1/from/0/podSelector/matchLabels/app", "value": "printer"}]'
+  echo crawler > /root/blocked.txt
+  hubble observe -P -n depot --to-label app=stock --verdict FORWARDED --last 5
+docs:
+  - https://docs.cilium.io/en/stable/observability/hubble/
+  - https://docs.cilium.io/en/stable/observability/hubble/hubble-cli/

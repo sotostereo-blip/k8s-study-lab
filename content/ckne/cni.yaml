@@ -1,0 +1,178 @@
+domain: cni
+questions:
+  - id: ckne-cni-001
+    difficulty: 1
+    type: single
+    question: "You create a new cluster with kubeadm. All nodes stay NotReady, and `kubectl describe node` shows \"cni plugin not initialized\". What do you do?"
+    options:
+      - id: a
+        text: "Restart the kubelet on every node"
+        why: "A restart does not help: the kubelet still finds no CNI configuration on the node."
+      - id: b
+        text: "Install a CNI plugin such as Cilium or Calico"
+      - id: c
+        text: "Install CoreDNS again with kubeadm"
+        why: "CoreDNS waits for the Pod network too. Its Pods stay Pending until a CNI plugin works."
+      - id: d
+        text: "Remove the taint of the control plane nodes"
+        why: "The taint controls where Pods run. It does not make a node Ready."
+    answer: [b]
+    explanation: "kubeadm does not install a Pod network. The node becomes Ready when the container runtime finds a CNI configuration in `/etc/cni/net.d`. The DaemonSet of the CNI product writes this file on every node."
+    docs:
+      - https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/
+      - https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/
+    glossary: [cni]
+
+  - id: ckne-cni-002
+    difficulty: 1
+    type: single
+    question: "On a node with the default settings, where are the CNI configuration files and the CNI plugin programs?"
+    options:
+      - id: a
+        text: "/etc/cni/net.d and /opt/cni/bin"
+      - id: b
+        text: "/etc/kubernetes/manifests and /usr/bin"
+        why: "/etc/kubernetes/manifests has the static Pod manifests of the control plane, not CNI files."
+      - id: c
+        text: "/var/lib/kubelet and /var/lib/cni"
+        why: "/var/lib/kubelet has the files of the kubelet. /var/lib/cni can have the IP addresses in use, not the configuration."
+      - id: d
+        text: "/etc/containerd and /usr/local/sbin"
+        why: "/etc/containerd has the configuration of the container runtime, which can point to the CNI folders."
+    answer: [a]
+    explanation: "The container runtime reads the first file (in alphabetical order) in `/etc/cni/net.d`. Then it runs the programs named in that file from `/opt/cni/bin`."
+    docs:
+      - https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/
+    glossary: [cni]
+
+  - id: ckne-cni-003
+    difficulty: 2
+    type: single
+    question: "A cluster uses the Pod network 10.244.0.0/16, and the controller manager gives a /24 to each node. New node number 257 gets no Pod CIDR. Why?"
+    options:
+      - id: a
+        text: "A /24 has only 254 addresses, so the Pods use all of them"
+        why: "That limits the number of Pods on one node. It does not limit the number of nodes."
+      - id: b
+        text: "The Service network uses the same addresses as the Pod network"
+        why: "An overlap makes routing problems, but it does not stop the controller from giving a range to a node."
+      - id: c
+        text: "A /16 contains only 256 blocks of size /24"
+      - id: d
+        text: "The kubelet allows only 110 Pods on each node by default"
+        why: "That is the limit of Pods on one node, not of nodes in the cluster."
+    answer: [c]
+    explanation: "24 - 16 = 8 bits, so there are 2^8 = 256 node blocks. For more nodes you need a larger Pod network or smaller blocks (`--node-cidr-mask-size`). Plan this before you create the cluster, because it is hard to change later."
+    docs:
+      - https://kubernetes.io/docs/reference/command-line-tools-reference/kube-controller-manager/
+    glossary: [net-pod-cidr, ipam]
+
+  - id: ckne-cni-004
+    difficulty: 2
+    type: single
+    question: "You install Cilium and do not set the IPAM mode. How do Pods get their IP addresses?"
+    options:
+      - id: a
+        text: "From the Pod CIDR that Kubernetes writes in each Node object"
+        why: "That is the mode `kubernetes`. You must select it with `ipam.mode=kubernetes`."
+      - id: b
+        text: "From a DHCP server in the network of the nodes"
+        why: "Cilium does not use DHCP for Pods. The standard CNI plugins have a separate `dhcp` plugin."
+      - id: c
+        text: "From one shared range, without a block for each node"
+        why: "Cilium gives each node its own block, so that the agent can assign addresses locally."
+      - id: d
+        text: "From per-node blocks that the Cilium operator takes from a cluster pool"
+    answer: [d]
+    explanation: "The default is `cluster-pool`: the Cilium operator gives each node a block and writes it in the CiliumNode object. In this mode, the Pod CIDR in the Kubernetes Node object can be different from the addresses of the Pods."
+    docs:
+      - https://docs.cilium.io/en/stable/network/concepts/ipam/cluster-pool/
+    glossary: [net-cilium, ipam]
+
+  - id: ckne-cni-005
+    difficulty: 2
+    type: single
+    question: "Two Pods on the SAME node can talk. Pods on DIFFERENT nodes cannot. Cilium uses the default VXLAN tunnel. What do you check first?"
+    options:
+      - id: a
+        text: "That the firewall between the nodes allows UDP port 8472"
+      - id: b
+        text: "That the firewall between the nodes allows TCP port 4240 only"
+        why: "Cilium uses TCP 4240 for its health checks. The Pod traffic does not use it."
+      - id: c
+        text: "That CoreDNS has at least two replicas in different zones"
+        why: "DNS is not needed when you test with an IP address, and the problem depends on the node."
+      - id: d
+        text: "That the Pods have a liveness probe with a correct port"
+        why: "A liveness probe restarts containers. It does not change the network between nodes."
+    answer: [a]
+    explanation: "With a tunnel, the nodes put the Pod packets inside UDP packets. Cilium uses the port 8472 for VXLAN. If a firewall blocks it, only the traffic inside one node works."
+    docs:
+      - https://docs.cilium.io/en/stable/operations/system_requirements/
+    glossary: [net-vxlan, net-cilium]
+
+  - id: ckne-cni-006
+    difficulty: 2
+    type: single
+    question: "You want to see if packets for port 8080 arrive at the interface eth0 of a node, without DNS lookups in the output. Which command do you use?"
+    options:
+      - id: a
+        text: "iptables -L -n --line-numbers | grep 8080"
+        why: "This shows firewall rules of the table `filter`. It does not show packets."
+      - id: b
+        text: "ip route get 8080 dev eth0"
+        why: "`ip route get` needs an IP address and shows which route is used. It does not show packets."
+      - id: c
+        text: "tcpdump -ni eth0 port 8080"
+      - id: d
+        text: "conntrack -D -p tcp --dport 8080"
+        why: "`-D` DELETES the entries of the connection table. It does not show live packets."
+    answer: [c]
+    explanation: "`tcpdump -i` selects the interface, `-n` turns off name lookups, and `port 8080` is the filter. tcpdump sees incoming packets before iptables handles them."
+    docs:
+      - https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/
+    glossary: [net-tcpdump]
+
+  - id: ckne-cni-007
+    difficulty: 2
+    type: single
+    question: "What does Multus do in a cluster?"
+    options:
+      - id: a
+        text: "It replaces kube-proxy with eBPF programs"
+        why: "That is a feature of products like Cilium. Multus does not handle Services."
+      - id: b
+        text: "It calls other CNI plugins, so a Pod can have more than one interface"
+      - id: c
+        text: "It connects the Pod networks of two or more clusters"
+        why: "That is the work of a multi-cluster product such as Cilium Cluster Mesh or Submariner."
+      - id: d
+        text: "It encrypts the traffic between Pods on different nodes"
+        why: "Encryption is the work of WireGuard, IPsec or a service mesh."
+    answer: [b]
+    explanation: "Multus is a \"meta\" plugin. The normal plugin makes `eth0`. For each extra network in the annotation `k8s.v1.cni.cncf.io/networks`, Multus calls the plugin from a NetworkAttachmentDefinition."
+    docs:
+      - https://github.com/k8snetworkplumbingwg/multus-cni
+    glossary: [net-multus, net-nad]
+
+  - id: ckne-cni-008
+    difficulty: 3
+    type: single
+    question: "Small requests between Pods on different nodes work, but large answers hang. The cluster uses a VXLAN tunnel, and somebody set the MTU of the Pods to 1500, the same as the node network. What is the cause?"
+    options:
+      - id: a
+        text: "The conntrack table is full, so large answers are dropped"
+        why: "A full table drops NEW connections of any size, and the kernel writes a message about it."
+      - id: b
+        text: "The kube-proxy mode must be nftables for large packets"
+        why: "The mode of kube-proxy does not depend on the size of the packets."
+      - id: c
+        text: "The Pods use too much memory for the large answers"
+        why: "Then you would see restarts (OOMKilled), and not a hanging connection only between nodes."
+      - id: d
+        text: "The tunnel header makes the packets larger than the MTU of the nodes"
+    answer: [d]
+    explanation: "VXLAN adds 50 bytes to every packet (IPv4). The Pod MTU must be smaller than the MTU of the node network: 1450 for 1500. Full-size packets are lost, and small packets pass. Most CNI products find the right MTU automatically."
+    docs:
+      - https://docs.cilium.io/en/stable/network/concepts/routing/
+    glossary: [net-vxlan, net-mtu]

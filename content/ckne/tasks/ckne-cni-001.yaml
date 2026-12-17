@@ -1,0 +1,49 @@
+id: ckne-cni-001
+title: Install Cilium on a cluster without a CNI plugin
+domain: cni
+difficulty: 2
+minutes: 8
+environment: ckne-bare
+mock_exam: false   # another environment than the mock exam
+task: |
+  This new cluster has no CNI plugin, so both nodes are `NotReady` and CoreDNS is `Pending`.
+
+  Install **Cilium** with Helm:
+
+  1. Chart: `/opt/charts/cilium.tgz`. Release name `cilium`, namespace `kube-system`.
+  2. Pods must get their IP addresses from the Pod CIDR that Kubernetes gives to each node
+     (`ipam.mode=kubernetes`).
+  3. Run **one** replica of the Cilium operator.
+  4. Keep kube-proxy (do not turn on the kube-proxy replacement).
+
+  At the end both nodes are `Ready` and Pods on different nodes can talk to each other.
+checks:
+  - name: Both nodes are Ready
+    run: '[ "$(kubectl get nodes --no-headers | grep -cw Ready)" = 2 ]'
+  - name: Helm release `cilium` is deployed, with one operator replica
+    run: |
+      helm status cilium -n kube-system -o json | jq -e '.info.status == "deployed"' &&
+      [ "$(kubectl -n kube-system get deploy cilium-operator -o jsonpath='{.spec.replicas}')" = 1 ]
+  - name: IPAM uses the Pod CIDR of each Kubernetes node
+    run: '[ "$(kubectl -n kube-system get cm cilium-config -o jsonpath="{.data.ipam}")" = kubernetes ]'
+  - name: A Pod on node01 reaches a Pod on controlplane and the cluster DNS works
+    run: |
+      lab-net web cni-check web 1 controlplane
+      lab-net client cni-check probe node01
+      lab-net wait cni-check
+      lab-net curl cni-check probe http://web.cni-check.svc.cluster.local/hostname | grep web-
+  - name: kube-proxy still runs
+    run: kubectl -n kube-system rollout status ds/kube-proxy --timeout=5s
+    guard: true
+solution: |
+  kubectl get nodes                       # NotReady: "cni plugin not initialized"
+  helm show values /opt/charts/cilium.tgz | grep -n -A3 '^ipam:'
+  helm install cilium /opt/charts/cilium.tgz -n kube-system \
+    --set ipam.mode=kubernetes --set operator.replicas=1 --set kubeProxyReplacement=false
+  cilium status --wait
+  kubectl get nodes
+  # The kubelet reports NotReady until it finds a CNI configuration in /etc/cni/net.d.
+  # The Cilium agent writes that file on every node when it starts.
+docs:
+  - https://docs.cilium.io/en/stable/installation/k8s-install-helm/
+  - https://docs.cilium.io/en/stable/network/concepts/ipam/kubernetes/

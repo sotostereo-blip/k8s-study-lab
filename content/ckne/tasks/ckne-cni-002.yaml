@@ -1,0 +1,87 @@
+id: ckne-cni-002
+title: Write a CNI configuration by hand
+domain: cni
+difficulty: 3
+minutes: 15
+environment: ckne-bare
+mock_exam: false   # another environment than the mock exam
+task: |
+  See how Pod networking works without a big CNI product. The standard CNI plugins are in
+  `/opt/cni/bin` on both nodes, but there is no configuration in `/etc/cni/net.d`.
+
+  1. On **each** node (`ssh controlplane`, `ssh node01`) create `/etc/cni/net.d/10-lab.conflist`:
+     name `lab`, `cniVersion` `1.0.0`, and the plugin **bridge** with the bridge `cni0`, as the
+     default gateway of the Pods, with IP masquerade, and **host-local** IPAM that uses the
+     Pod CIDR of **that** node (`kubectl get nodes -o custom-columns=N:.metadata.name,CIDR:.spec.podCIDR`).
+  2. Add a route on each node to the Pod CIDR of the other node, through the IP address of that node.
+
+  At the end both nodes are `Ready` and Pods on different nodes can talk to each other.
+checks:
+  - name: Both nodes are Ready
+    run: '[ "$(kubectl get nodes --no-headers | grep -cw Ready)" = 2 ]'
+  - name: Each node uses the bridge plugin with its own Pod CIDR
+    run: |
+      for n in controlplane node01; do
+        cidr=$(kubectl get node $n -o jsonpath='{.spec.podCIDR}')
+        conf=$(ssh -n $n cat /etc/cni/net.d/10-lab.conflist)
+        echo "$conf" | jq -e --arg c "$cidr" '
+          .name == "lab" and (.plugins[0].type == "bridge") and (.plugins[0].bridge == "cni0")
+          and (.plugins[0].ipam.type == "host-local") and (.plugins[0].ipam | tostring | contains($c))' >/dev/null || exit 1
+      done
+  - name: Each node has a route to the Pod CIDR of the other node
+    run: |
+      a=$(kubectl get node controlplane -o jsonpath='{.spec.podCIDR}')
+      b=$(kubectl get node node01 -o jsonpath='{.spec.podCIDR}')
+      ssh -n controlplane ip route show "$b" | grep via && ssh -n node01 ip route show "$a" | grep via
+  - name: A Pod on node01 reaches a Pod on controlplane (by IP address)
+    run: |
+      lab-net web cni-check web 1 controlplane
+      lab-net client cni-check probe node01
+      lab-net wait cni-check
+      ip=$(kubectl -n cni-check get pod -l app=web -o jsonpath='{.items[0].status.podIP}')
+      lab-net curl cni-check probe "http://$ip:8080/hostname" | grep web-
+solution: |
+  kubectl get nodes -o custom-columns=N:.metadata.name,CIDR:.spec.podCIDR,IP:.status.addresses[0].address
+
+  # on controlplane, with ITS Pod CIDR (for example 10.244.0.0/24); the same on node01 with its own
+  ssh controlplane
+  cat > /etc/cni/net.d/10-lab.conflist <<'JSON'
+  {
+    "cniVersion": "1.0.0",
+    "name": "lab",
+    "plugins": [
+      {
+        "type": "bridge",
+        "bridge": "cni0",
+        "isDefaultGateway": true,
+        "ipMasq": true,
+        "ipam": { "type": "host-local", "ranges": [[{ "subnet": "10.244.0.0/24" }]] }
+      },
+      { "type": "portmap", "capabilities": { "portMappings": true } }
+    ]
+  }
+  JSON
+  # route to the Pods of the other node, through the IP address of that node
+  ip route add 10.244.1.0/24 via <IP of node01>
+
+  # host-local gives addresses from the range of this node only. The bridge connects the Pods of one
+  # node. The routes connect the nodes. A CNI product does the same work for you on every node.
+auto_solution: |
+  set -e
+  for n in controlplane node01; do
+    o=$([ $n = controlplane ] && echo node01 || echo controlplane)
+    cidr=$(kubectl get node $n -o jsonpath='{.spec.podCIDR}')
+    ocidr=$(kubectl get node $o -o jsonpath='{.spec.podCIDR}')
+    oip=$(kubectl get node $o -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+    jq -n --arg c "$cidr" '{cniVersion: "1.0.0", name: "lab", plugins: [
+      {type: "bridge", bridge: "cni0", isDefaultGateway: true, ipMasq: true,
+       ipam: {type: "host-local", ranges: [[{subnet: $c}]]}},
+      {type: "portmap", capabilities: {portMappings: true}}]}' \
+      | ssh $n "cat > /etc/cni/net.d/10-lab.conflist"
+    ssh -n $n ip route replace "$ocidr" via "$oip"
+  done
+  kubectl wait --for=condition=Ready node --all --timeout=90s
+docs:
+  - https://www.cni.dev/plugins/current/main/bridge/
+  - https://www.cni.dev/plugins/current/ipam/host-local/
+  - https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/

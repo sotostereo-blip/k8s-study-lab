@@ -1,0 +1,101 @@
+id: ckne-bgp-001
+title: Announce Service addresses with BGP
+domain: traffic
+difficulty: 3
+minutes: 14
+environment: ckne
+setup: |
+  lab-net web exposed web 2
+  kubectl -n exposed delete svc web
+  lab-net wait exposed
+  kubectl apply -f - <<'YAML'
+  apiVersion: cilium.io/v2
+  kind: CiliumLoadBalancerIPPool
+  metadata: { name: exposed-pool }
+  spec:
+    serviceSelector: { matchLabels: { announce: bgp } }
+    blocks: [{ cidr: 203.0.113.0/28 }]
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata: { name: web, namespace: exposed, labels: { announce: bgp } }
+  spec:
+    type: LoadBalancer
+    selector: { app: web }
+    ports: [{ port: 80, targetPort: 8080 }]
+  YAML
+  mkdir -p /root/bgp
+  r=$(getent hosts router | awk '{print $1}')
+  echo "$r" > /root/bgp/router-ip.txt
+  ip route replace 203.0.113.0/28 via "$r"
+task: |
+  The Service `web` in the namespace `exposed` already has an external IP address from the range
+  `203.0.113.0/28`, but the network outside does not know the way to it. The router uses **BGP**: its IP
+  address is in `/root/bgp/router-ip.txt` and its AS number is **65000**. It accepts sessions from the AS
+  **65001**.
+
+  Configure the Cilium BGP Control Plane:
+
+  1. A `CiliumBGPAdvertisement` `lb-routes` with the label `advertise: bgp`: announce the
+     **LoadBalancer IP** of the Services with the label `announce: bgp`.
+  2. A `CiliumBGPPeerConfig` `router-peer` that uses those advertisements for IPv4 unicast.
+  3. A `CiliumBGPClusterConfig` `lab-bgp`: on **all Linux nodes**, the local AS is 65001 and the peer is
+     the router.
+
+  Test: `cilium bgp peers`, `curl http://router/bgp` (the view of the router) and, through the router,
+  `curl http://<external IP>/hostname`
+checks:
+  - name: Both nodes have an established BGP session with the router
+    run: |
+      [ "$(cilium bgp peers -o json | jq '[.. | objects | select(.["session-state"]? == "established")] | length')" = 2 ]
+  - name: The router learned the route to the Service address
+    run: |
+      ip=$(kubectl -n exposed get svc web -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+      curl -s http://router/bgp | grep -F "$ip/32"
+  - name: The Service answers through the router
+    run: |
+      ip=$(kubectl -n exposed get svc web -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+      curl -s --max-time 5 "http://$ip/hostname" | grep '^web-'
+solution: |
+  ROUTER=$(cat /root/bgp/router-ip.txt)
+  cat <<YAML | kubectl apply -f -
+  apiVersion: cilium.io/v2
+  kind: CiliumBGPAdvertisement
+  metadata: { name: lb-routes, labels: { advertise: bgp } }
+  spec:
+    advertisements:
+      - advertisementType: Service
+        service: { addresses: [LoadBalancerIP] }
+        selector: { matchLabels: { announce: bgp } }
+  ---
+  apiVersion: cilium.io/v2
+  kind: CiliumBGPPeerConfig
+  metadata: { name: router-peer }
+  spec:
+    families:
+      - afi: ipv4
+        safi: unicast
+        advertisements: { matchLabels: { advertise: bgp } }
+  ---
+  apiVersion: cilium.io/v2
+  kind: CiliumBGPClusterConfig
+  metadata: { name: lab-bgp }
+  spec:
+    nodeSelector: { matchLabels: { kubernetes.io/os: linux } }
+    bgpInstances:
+      - name: main
+        localASN: 65001
+        peers:
+          - name: router
+            peerASN: 65000
+            peerAddress: $ROUTER
+            peerConfigRef: { name: router-peer }
+  YAML
+  cilium bgp peers
+  cilium bgp routes advertised ipv4 unicast
+  curl http://router/bgp
+  # ClusterConfig = who talks to whom; PeerConfig = how; Advertisement = which routes. The objects find
+  # each other by label. Both nodes announce the same /32, so the router can use both (ECMP).
+docs:
+  - https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane-configuration/
+  - https://docs.cilium.io/en/stable/network/lb-ipam/

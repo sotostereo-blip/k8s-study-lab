@@ -1,0 +1,86 @@
+id: ckne-cni-003
+title: Give a Pod a second network interface
+domain: cni
+difficulty: 3
+minutes: 10
+environment: ckne
+setup: |
+  kubectl apply -f /opt/lab/multus.yaml
+  kubectl -n kube-system rollout status ds/kube-multus-ds --timeout=180s
+  kubectl create namespace dualnet
+task: |
+  **Multus** runs in this cluster. It lets a Pod have more than one network interface. In the
+  namespace `dualnet`, connect two Pods to a separate storage network:
+
+  1. Create a `NetworkAttachmentDefinition` `storage-net` that uses the CNI plugin **bridge**
+     (bridge `br-storage`) with **static** IPAM. Pods give their own address, so the plugin needs the
+     capability `ips`.
+  2. Create the Pods `store-a` and `store-b` on the node `node01`
+     (image `registry.k8s.io/e2e-test-images/agnhost:2.57`, args `netexec --http-port=8080`).
+     Their second interface has the name `stor0` and the address `192.168.50.11/24` (`store-a`)
+     and `192.168.50.12/24` (`store-b`).
+
+  The first interface (`eth0`) stays on the cluster network.
+checks:
+  - name: NetworkAttachmentDefinition storage-net uses the bridge br-storage
+    run: |
+      kubectl -n dualnet get net-attach-def storage-net -o jsonpath='{.spec.config}' | jq -e '
+        (.plugins[0]? // .) | .type == "bridge" and .bridge == "br-storage" and .ipam.type == "static"'
+  - name: Both Pods run and have the address on stor0
+    run: |
+      for x in a:11 b:12; do
+        kubectl -n dualnet exec "store-${x%:*}" -- ip -4 addr show stor0 | grep "192.168.50.${x#*:}/24" || exit 1
+      done
+  - name: Both Pods still have an address of the cluster network on eth0
+    run: |
+      for p in store-a store-b; do
+        kubectl -n dualnet exec $p -- ip -4 addr show eth0 | grep 'inet 10.244.' || exit 1
+      done
+  - name: store-a reaches store-b over the storage network
+    run: kubectl -n dualnet exec store-a -- curl -s --max-time 5 --interface stor0 http://192.168.50.12:8080/hostname | grep -x store-b
+solution: |
+  cat <<'YAML' | kubectl apply -n dualnet -f -
+  apiVersion: k8s.cni.cncf.io/v1
+  kind: NetworkAttachmentDefinition
+  metadata: { name: storage-net }
+  spec:
+    config: |
+      {
+        "cniVersion": "1.0.0",
+        "name": "storage-net",
+        "plugins": [{
+          "type": "bridge",
+          "bridge": "br-storage",
+          "capabilities": { "ips": true },
+          "ipam": { "type": "static" }
+        }]
+      }
+  ---
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: store-a
+    annotations:
+      k8s.v1.cni.cncf.io/networks: '[{"name": "storage-net", "interface": "stor0", "ips": ["192.168.50.11/24"]}]'
+  spec:
+    nodeSelector: { kubernetes.io/hostname: node01 }
+    containers:
+      - { name: app, image: "registry.k8s.io/e2e-test-images/agnhost:2.57", args: [netexec, "--http-port=8080"] }
+  ---
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: store-b
+    annotations:
+      k8s.v1.cni.cncf.io/networks: '[{"name": "storage-net", "interface": "stor0", "ips": ["192.168.50.12/24"]}]'
+  spec:
+    nodeSelector: { kubernetes.io/hostname: node01 }
+    containers:
+      - { name: app, image: "registry.k8s.io/e2e-test-images/agnhost:2.57", args: [netexec, "--http-port=8080"] }
+  YAML
+  kubectl -n dualnet wait --for=condition=Ready pod --all --timeout=90s
+  kubectl -n dualnet get pod store-a -o jsonpath='{.metadata.annotations.k8s\.v1\.cni\.cncf\.io/network-status}'
+  # A bridge exists only on one node, so both Pods must run on node01.
+docs:
+  - https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/
+  - https://www.cni.dev/plugins/current/main/bridge/

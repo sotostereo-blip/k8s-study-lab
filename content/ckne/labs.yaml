@@ -1,0 +1,55 @@
+# Hands-on labs for the CKNE (Certified Kubernetes Network Engineer). Domains and weights follow the
+# official page and https://github.com/cncf/curriculum (ckne), checked 2026-12.
+id: ckne
+name: Certified Kubernetes Network Engineer
+exam_minutes: 120
+passing_score: 67
+intro: "a two-node kubeadm cluster (v1.37) with Cilium 1.20 (no kube-proxy), Hubble, cert-manager and a router outside the cluster"
+domains:
+  - { id: cni, name: "Core Infrastructure and CNI", weight: 15 }
+  - { id: services-dns, name: "Service Networking and DNS", weight: 25 }
+  - { id: traffic, name: "Advanced Traffic Management", weight: 20 }
+  - { id: security, name: "Network Security and Policy", weight: 25 }
+  - { id: observability, name: "Observability", weight: 15 }
+environments:
+  ckne:
+    name: "2 nodes (kubeadm v1.37) with Cilium 1.20 + an outside router"
+    nodes: 2
+    label: "Cilium"
+    tools: "`kubectl` (alias `k`), `helm`, `cilium`, `hubble`; `ssh controlplane`, `ssh node01`; test apps with `lab-net`; outside host `http://router`"
+    ready: "lab-ready"
+    ready_timeout: 600
+  ckne-bare:
+    name: "2 nodes (kubeadm v1.37) without a CNI plugin"
+    nodes: 0   # the nodes stay NotReady until you install a CNI plugin: lab-ready checks the rest
+    label: "No CNI"
+    tools: "`kubectl` (alias `k`), `helm`, `cilium`; `ssh controlplane`, `ssh node01`; test apps with `lab-net`"
+    ready: "lab-ready"
+    ready_timeout: 600
+  ckne-mesh:
+    name: "2 clusters (east and west) with Cilium 1.20"
+    nodes: 1   # in each cluster
+    label: "Two clusters"
+    tools: "`kubectl --context east|west`, `cilium --context east|west`, `helm`; `ssh east`, `ssh west`"
+    ready: "lab-ready"
+    ready_timeout: 600
+  istio:
+    name: "k3s v1.37 + Istio 1.31 (default profile)"
+    nodes: 1
+    label: "Istio"
+    tools: "`kubectl`, `istioctl`, `helm`; test apps with `lab-app`"
+    ready: "lab-ready"
+    ready_timeout: 900
+mock: true
+mock_environment: ckne
+exam_rules:
+  docs:
+    - { name: "Kubernetes Documentation", url: "https://kubernetes.io/docs/home/" }
+    - { name: "Kubernetes Blog", url: "https://kubernetes.io/blog/" }
+    - { name: "Cilium Documentation", url: "https://docs.cilium.io/en/stable/" }
+    - { name: "Istio Documentation", url: "https://istio.io/latest/docs/" }
+  notes:
+    - "Only one browser, inside the exam machine. Search on kubernetes.io/docs is allowed, but do not open external search results."
+    - "Each task can also show task-specific links in its Quick Reference box."
+    - "The Gateway API site is not in the CKNE list (it is in the CKA list): use the Gateway API pages of the Kubernetes and Cilium docs."
+  source: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed"

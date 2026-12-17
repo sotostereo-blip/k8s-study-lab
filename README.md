@@ -18,6 +18,7 @@ Everything runs on your machine with Docker. No account, no cloud costs, your pr
 | **CKA** — Certified Kubernetes Administrator | — | 45 tasks + mock exam (incl. Gateway API, etcd backup/restore, kubeadm upgrade and join) |
 | **CKAD** — Certified Kubernetes Application Developer | — | 27 tasks + mock exam |
 | **CKS** — Certified Kubernetes Security Specialist | — | 32 tasks + mock exam (incl. kube-bench, Falco, audit logging and API server flags on a kubeadm node) |
+| **CKNE** — Certified Kubernetes Network Engineer | 46 concept questions | 21 tasks + mock exam (kubeadm v1.37 + Cilium 1.20, two clusters, Istio) |
 | **ICA** — Istio Certified Associate | 53 concept questions | 16 tasks + mock exam (k3s + Istio 1.31) |
 | **Terraform Associate (004)** — HashiCorp | 152 questions | 19 tasks (Terraform + LocalStack) |
 | **Vault Associate (003)** — HashiCorp | 64 questions | 12 tasks (real Vault 1.19 server + PostgreSQL) |
@@ -122,7 +123,7 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
   Actions, a Prometheus stack, or Terraform / the AWS CLI with LocalStack, a free local AWS emulator. Solve it,
   press *Check my work*, and the app inspects the real state. Every task was verified on a real
   environment (fails before, passes after the solution). See [labs/README.md](labs/README.md).
-- **Lab mock exams** (CKA, CKAD, CKS, LFCS, RHCE, DCA, GH-200, CAPA, PCA, AWS SAA, AWS DevOps): 5, 10 or 15 tasks in one lab environment with one countdown,
+- **Lab mock exams** (CKA, CKAD, CKS, CKNE, LFCS, RHCE, DCA, GH-200, CAPA, PCA, AWS SAA, AWS DevOps): 5, 10 or 15 tasks in one lab environment with one countdown,
   graded at the end with partial credit, plus a full review with solutions. For CKA, CKAD, CKS and LFCS the
   mock exam lists **what the real exam allows** (only kubernetes.io/docs and a few other sites; LFCS: no
   websites, only man pages and /usr/share), has a notes box, and can hide the English helpers.
@@ -159,6 +160,7 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
 | CKA | 15-20 hands-on tasks | 2 h | 445, 1 free retake | — | 2 years |
 | CKAD | 15-20 hands-on tasks | 2 h | 445, 1 free retake | — | 2 years |
 | CKS | 15-20 hands-on tasks | 2 h | 445, 1 free retake | passed CKA | 2 years |
+| CKNE | 15-20 hands-on tasks | 2 h | 445, 1 free retake | — | 2 years |
 | ICA | 15-20 hands-on tasks | 2 h | 250, 1 free retake | — | 2 years |
 | Terraform Associate (004) | ~57 multiple choice | 1 h | 70.50 + tax, no retake | — | 2 years |
 | Vault Associate (003) | ~57 multiple choice | 1 h | 70.50 + tax, no retake | — | 2 years |
@@ -269,7 +271,7 @@ Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## En español
 
 Entorno de estudio local y gratuito para certificaciones Cloud / DevOps (KCNA, CKA, CKAD, CKS, LFCS,
-Terraform, Vault, Istio, Docker DCA, GitHub Actions, Argo, Prometheus, AWS SAA, AWS DevOps Professional, Azure AZ-104, Google Cloud ACE) con preguntas, simulacros, labs reales en
+CKNE, Terraform, Vault, Istio, Docker DCA, GitHub Actions, Argo, Prometheus, AWS SAA, AWS DevOps Professional, Azure AZ-104, Google Cloud ACE) con preguntas, simulacros, labs reales en
 el navegador y entrevistas de trabajo. El contenido está en inglés simple, con ayuda en español a pedido.
 Para instalarlo necesitas Docker Desktop y ejecutar los comandos de **Quick start**, o pedirle a tu
 asistente de IA que siga [INSTALL.md](INSTALL.md) (puedes pegarle el prompt de arriba).

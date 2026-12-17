@@ -1,0 +1,155 @@
+domain: observability
+questions:
+  - id: ckne-obs-001
+    difficulty: 1
+    type: single
+    question: "Which tool shows live network flows between Pods in a Cilium cluster, with the reason when a packet is dropped?"
+    options:
+      - id: a
+        text: "kubectl top pods"
+        why: "It shows CPU and memory."
+      - id: b
+        text: "hubble observe"
+      - id: c
+        text: "helm get values cilium"
+        why: "It shows the settings of the Helm release."
+      - id: d
+        text: "crictl logs"
+        why: "It shows the output of a container on a node."
+    answer: [b]
+    explanation: "Hubble reads the flow data from the eBPF programs of Cilium. `hubble observe --verdict DROPPED` shows only blocked packets and the reason, for example \"Policy denied\"."
+    docs:
+      - https://docs.cilium.io/en/stable/observability/hubble/
+    glossary: [net-hubble]
+
+  - id: ckne-obs-002
+    difficulty: 2
+    type: single
+    question: "A client gets HTTP 403 from a Service, and the packets are not lost. Which flow filter do you use in Hubble to find the cause?"
+    options:
+      - id: a
+        text: "hubble observe --protocol icmp --last 10"
+        why: "ICMP is used for ping and for network errors, not for HTTP answers."
+      - id: b
+        text: "hubble observe --verdict FORWARDED --port 53"
+        why: "Port 53 is DNS. The client already has an HTTP connection."
+      - id: c
+        text: "hubble observe --protocol http --http-status 403"
+      - id: d
+        text: "hubble observe --from-ip 0.0.0.0 --type trace"
+        why: "This looks for an invalid address. It does not select HTTP answers."
+    answer: [c]
+    explanation: "403 is an answer of the HTTP layer. It comes from the application, or from the proxy because of an L7 policy. Hubble shows HTTP flows when an L7 policy or a Gateway sends the traffic through Envoy."
+    docs:
+      - https://docs.cilium.io/en/stable/observability/hubble/hubble-cli/
+    glossary: [net-hubble]
+
+  - id: ckne-obs-003
+    difficulty: 2
+    type: single
+    question: "The metric hubble_drop_total grows fast with the label reason=\"POLICY_DENIED\". What does it mean?"
+    options:
+      - id: a
+        text: "The nodes have too little memory for new connections"
+        why: "That would be another reason, for example a full connection tracking map."
+      - id: b
+        text: "The DNS server refuses queries for external names"
+        why: "DNS errors are in the DNS metrics, with a return code."
+      - id: c
+        text: "The Pods answer with HTTP errors of the type 5xx"
+        why: "HTTP errors are in the HTTP metrics. The packets arrive."
+      - id: d
+        text: "Network policies block packets; a needed rule can be missing"
+    answer: [d]
+    explanation: "It can be a correct block (an attack or a wrong client) or a missing allow rule after a change. Look at the flow logs for the source and the destination before you change a policy."
+    docs:
+      - https://docs.cilium.io/en/stable/observability/metrics/
+    glossary: [net-hubble, metrics]
+
+  - id: ckne-obs-004
+    difficulty: 2
+    type: single
+    question: "Istio sends traces, but every request makes several separate traces with one hop each, and not one long trace. What is the cause?"
+    options:
+      - id: a
+        text: "The applications do not copy the trace headers to their own requests"
+      - id: b
+        text: "The sampling percentage is too low for the namespace"
+        why: "Low sampling gives fewer traces, but each of them is complete."
+      - id: c
+        text: "The Jaeger server has too little storage for long traces"
+        why: "Then old traces disappear. They do not break into parts."
+      - id: d
+        text: "The Services have ports without a name in the mesh"
+        why: "Port names help to select the protocol. They do not connect the spans."
+    answer: [a]
+    explanation: "The proxies create the spans, but they do not know which outgoing request belongs to which incoming request. The application must forward headers such as `traceparent` (W3C Trace Context) or the B3 headers."
+    docs:
+      - https://istio.io/latest/docs/tasks/observability/distributed-tracing/overview/
+    glossary: [net-tracing, span]
+
+  - id: ckne-obs-005
+    difficulty: 2
+    type: single
+    question: "In a trace, the span of the service A takes 900 ms. Its child span, a call to the service B, takes 850 ms. B has no child spans. Where do you look first?"
+    options:
+      - id: a
+        text: "In A, because its span is the longest one"
+        why: "A waits 850 ms for B. Its own work is only about 50 ms."
+      - id: b
+        text: "In the DNS server, because it is used by all services"
+        why: "Nothing in the trace points to DNS."
+      - id: c
+        text: "In B, because most of the time is spent there"
+      - id: d
+        text: "In the client, because it started the request"
+        why: "The client only waits for the answer."
+    answer: [c]
+    explanation: "A parent span includes the time of its children. Look for the span with the most time of its own. Then compare the client span and the server span of the same call: a difference is time in the network or in the proxy."
+    docs:
+      - https://opentelemetry.io/docs/concepts/signals/traces/
+    glossary: [net-tracing, span]
+
+  - id: ckne-obs-006
+    difficulty: 2
+    type: single
+    question: "You must keep a record of all connections to a namespace for three months, for an audit. What is the best way?"
+    options:
+      - id: a
+        text: "Run `hubble observe --follow` in a terminal and leave it open"
+        why: "It stops when the terminal closes, and it is not safe storage."
+      - id: b
+        text: "Export the flow logs to a file and send them to a log storage"
+      - id: c
+        text: "Increase the memory of the Hubble relay to keep more flows"
+        why: "The flows are in a ring buffer in memory of each agent. Old flows are overwritten."
+      - id: d
+        text: "Scrape the Hubble metrics with Prometheus every 15 seconds"
+        why: "Metrics are only numbers. They do not show every connection."
+    answer: [b]
+    explanation: "Hubble can write flows to a file on each node (the Hubble exporter), with filters. A log agent such as Fluent Bit then sends the file to the central storage. Istio access logs can do a similar job for a mesh."
+    docs:
+      - https://docs.cilium.io/en/stable/observability/hubble/configuration/export/
+    glossary: [net-hubble]
+
+  - id: ckne-obs-007
+    difficulty: 3
+    type: single
+    question: "A dashboard shows the latency between the services. p50 is normal, and p99 is ten times higher since yesterday. No packets are dropped. What does it tell you?"
+    options:
+      - id: a
+        text: "All requests are slow, so you need faster nodes for the cluster"
+        why: "Then p50 would also be high."
+      - id: b
+        text: "The metric is wrong, because p50 and p99 must be almost equal"
+        why: "They are often different. The distance between them is useful information."
+      - id: c
+        text: "Half of the requests fail, so a Service has a wrong selector"
+        why: "Failed requests are in the error rate. p50 is about latency."
+      - id: d
+        text: "A small part of the requests is slow: find what they have in common"
+    answer: [d]
+    explanation: "p99 means that 99% of the requests are faster than this value. Divide the metric by Pod, node or path to find the slow part, and open a trace of one slow request. One overloaded node or Pod is a typical cause."
+    docs:
+      - https://prometheus.io/docs/practices/histograms/
+    glossary: [quantile, metrics]

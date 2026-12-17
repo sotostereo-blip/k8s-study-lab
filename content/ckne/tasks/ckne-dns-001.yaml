@@ -1,0 +1,69 @@
+id: ckne-dns-001
+title: Send one DNS zone to the company DNS server
+domain: services-dns
+difficulty: 2
+minutes: 8
+environment: ckne
+setup: |
+  lab-net client dnszone probe
+  lab-net wait dnszone
+  mkdir -p /root/dns
+  getent hosts router | awk '{print $1}' > /root/dns/company-dns.txt
+task: |
+  The company has its own DNS server for the zone `corp.lab`. Its IP address is in
+  `/root/dns/company-dns.txt`. Pods cannot find names such as `db.corp.lab` yet.
+
+  Change the configuration of **CoreDNS** (ConfigMap `coredns` in `kube-system`):
+
+  1. Send all queries for `corp.lab` to the company DNS server, and keep the answers in the cache for
+     30 seconds.
+  2. Also answer the name `payments.internal.lab` with the address of the Service
+     `kubernetes.default.svc.cluster.local` (use the plugin `rewrite`).
+  3. The normal names of the cluster must continue to work.
+
+  Test: `kubectl -n dnszone exec probe -- dig +short db.corp.lab`
+checks:
+  - name: db.corp.lab has the address 192.0.2.10
+    run: '[ "$(kubectl -n dnszone exec probe -- dig +short +time=2 +tries=1 db.corp.lab)" = 192.0.2.10 ]'
+  - name: payments.internal.lab has the address of the Service kubernetes
+    run: |
+      want=$(kubectl get svc kubernetes -o jsonpath='{.spec.clusterIP}')
+      [ "$(kubectl -n dnszone exec probe -- dig +short +time=2 +tries=1 payments.internal.lab | tail -1)" = "$want" ]
+  - name: The Corefile has a server block for corp.lab with the company server
+    run: |
+      f=$(kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}')
+      echo "$f" | grep -E '^ *corp\.lab(:53)?' && echo "$f" | grep -F "$(cat /root/dns/company-dns.txt)"
+  - name: Cluster names still work
+    run: |
+      [ -n "$(kubectl -n dnszone exec probe -- dig +short +time=2 +tries=2 kube-dns.kube-system.svc.cluster.local)" ]
+    guard: true
+solution: |
+  cat /root/dns/company-dns.txt
+  kubectl -n kube-system edit configmap coredns
+  #   .:53 {
+  #       errors
+  #       rewrite name exact payments.internal.lab kubernetes.default.svc.cluster.local     <- new line
+  #       ...
+  #   }
+  #   corp.lab:53 {                          <- new server block
+  #       errors
+  #       cache 30
+  #       forward . <IP of the company DNS server>
+  #   }
+  # The plugin `reload` reads the new Corefile after about 30-60 seconds; or restart CoreDNS:
+  kubectl -n kube-system rollout restart deploy coredns
+  kubectl -n kube-system logs -l k8s-app=kube-dns --tail=20      # a mistake in the Corefile is visible here
+  kubectl -n dnszone exec probe -- dig +short db.corp.lab
+auto_solution: |
+  set -e
+  ip=$(cat /root/dns/company-dns.txt)
+  kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}' > /tmp/Corefile
+  sed -i '1s/$/\n    rewrite name exact payments.internal.lab kubernetes.default.svc.cluster.local/' /tmp/Corefile
+  printf 'corp.lab:53 {\n    errors\n    cache 30\n    forward . %s\n}\n' "$ip" >> /tmp/Corefile
+  kubectl -n kube-system create cm coredns --from-file=Corefile=/tmp/Corefile --dry-run=client -o yaml | kubectl -n kube-system replace -f -
+  kubectl -n kube-system rollout restart deploy coredns
+  kubectl -n kube-system rollout status deploy coredns --timeout=120s
+docs:
+  - https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/
+  - https://coredns.io/plugins/forward/
+  - https://coredns.io/plugins/rewrite/

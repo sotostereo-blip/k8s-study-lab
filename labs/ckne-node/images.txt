@@ -1,0 +1,17 @@
+# Cilium 1.20.5: agent, operator, Envoy (Gateway API), Hubble relay, Cluster Mesh
+quay.io/cilium/cilium:v1.20.5
+quay.io/cilium/operator-generic:v1.20.5
+quay.io/cilium/cilium-envoy:v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359
+quay.io/cilium/hubble-relay:v1.20.5
+quay.io/cilium/clustermesh-apiserver:v1.20.5
+quay.io/cilium/certgen:v0.4.14
+# a second CNI plugin for Pods with two interfaces
+ghcr.io/k8snetworkplumbingwg/multus-cni:v4.3.2-thick
+# certificates for Gateways
+quay.io/jetstack/cert-manager-controller:v1.21.3
+quay.io/jetstack/cert-manager-webhook:v1.21.3
+quay.io/jetstack/cert-manager-cainjector:v1.21.3
+# lab workloads
+registry.k8s.io/e2e-test-images/agnhost:2.57
+docker.io/mccutchen/go-httpbin:v2.15.0
+docker.io/curlimages/curl:8.16.0

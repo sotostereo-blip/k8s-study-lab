@@ -1,0 +1,95 @@
+id: ckne-svc-002
+title: A Service that loses requests
+domain: services-dns
+difficulty: 2
+minutes: 8
+environment: ckne
+setup: |
+  lab-net client orders probe
+  kubectl apply -n orders -f - <<'YAML'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata: { name: orders }
+  spec:
+    replicas: 2
+    selector: { matchLabels: { app: orders } }
+    template:
+      metadata: { labels: { app: orders, tier: api } }
+      spec:
+        terminationGracePeriodSeconds: 1
+        containers:
+          - name: api
+            image: registry.k8s.io/e2e-test-images/agnhost:2.57
+            args: [netexec, "--http-port=9090"]
+            ports: [{ name: http, containerPort: 9090 }]
+            readinessProbe:
+              httpGet: { path: /healthz, port: 8080 }
+              periodSeconds: 3
+  ---
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata: { name: orders-batch }
+  spec:
+    replicas: 1
+    selector: { matchLabels: { app: orders-batch } }
+    template:
+      metadata: { labels: { app: orders-batch, tier: api } }
+      spec:
+        terminationGracePeriodSeconds: 1
+        containers:
+          - { name: batch, image: "registry.k8s.io/e2e-test-images/agnhost:2.57", args: [pause] }
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata: { name: orders }
+  spec:
+    selector: { tier: api }
+    ports: [{ name: http, port: 80, targetPort: 9090 }]
+  YAML
+  kubectl -n orders rollout status deploy/orders-batch --timeout=120s
+task: |
+  In the namespace `orders`, clients of the Service `orders` get no answer. The Service must send traffic
+  to the **two** Pods of the Deployment `orders` and to no other Pod.
+
+  Find the problems and fix them:
+
+  - Both Pods of the Deployment `orders` must be `Ready`. Keep a readiness probe on the path `/healthz`.
+  - The Service must not have the Pod of `orders-batch` (it is not a web server) as an endpoint. Do not
+    change or delete the Deployment `orders-batch`.
+
+  Test: `lab-net curl orders probe http://orders/hostname`
+checks:
+  - name: Deployment orders has 2 ready Pods
+    run: '[ "$(kubectl -n orders get deploy orders -o jsonpath="{.status.readyReplicas}/{.status.updatedReplicas}")" = 2/2 ]'
+  - name: The Service has exactly the two orders Pods as ready endpoints
+    run: |
+      want=$(kubectl -n orders get pod -l app=orders --field-selector=status.phase=Running -o json | jq -c '[.items[] | select(.metadata.deletionTimestamp == null) | .status.podIP] | sort')
+      got=$(kubectl -n orders get endpointslice -l kubernetes.io/service-name=orders -o json | jq -c '[.items[].endpoints[]? | select(.conditions.ready) | .addresses[0]] | sort')
+      [ "$(echo "$got" | jq length)" = 2 ] && [ "$want" = "$got" ]
+  - name: 10 requests out of 10 get an answer from an orders Pod
+    run: |
+      out=$(for i in $(seq 10); do lab-net curl orders probe --max-time 2 http://orders/hostname; echo; done)
+      [ "$(echo "$out" | grep -c '^orders-')" = 10 ] && ! echo "$out" | grep batch
+  - name: The readiness probe still checks /healthz
+    run: |
+      [ "$(kubectl -n orders get deploy orders -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.httpGet.path}')" = /healthz ]
+    guard: true
+  - name: orders-batch was not changed
+    run: |
+      [ "$(kubectl -n orders get deploy orders-batch -o jsonpath='{.metadata.generation}/{.status.readyReplicas}')" = 1/1 ]
+    guard: true
+solution: |
+  kubectl -n orders get pod -o wide
+  kubectl -n orders describe pod -l app=orders | grep -A2 Unhealthy    # probe on port 8080, the app uses 9090
+  kubectl -n orders get endpointslice -l kubernetes.io/service-name=orders -o yaml   # only the batch Pod is ready
+
+  # 1. the probe asks the wrong port: use the named port of the container
+  kubectl -n orders patch deploy orders --type=json -p '[
+    {"op": "replace", "path": "/spec/template/spec/containers/0/readinessProbe/httpGet/port", "value": "http"}]'
+  # 2. the selector tier=api also matches orders-batch
+  kubectl -n orders patch svc orders --type=json -p '[{"op": "replace", "path": "/spec/selector", "value": {"app": "orders"}}]'
+  kubectl -n orders rollout status deploy orders
+  # Only Ready Pods that match the selector receive traffic from a Service.
+docs:
+  - https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/
+  - https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/

@@ -1,0 +1,109 @@
+id: ckne-tls-001
+title: HTTPS on a Gateway with automatic certificates
+domain: security
+difficulty: 3
+minutes: 12
+environment: ckne
+setup: |
+  lab-net web secure-web web
+  lab-net wait secure-web
+  kubectl apply -f - <<'YAML'
+  apiVersion: cert-manager.io/v1
+  kind: Issuer
+  metadata: { name: bootstrap, namespace: secure-web }
+  spec: { selfSigned: {} }
+  ---
+  apiVersion: cert-manager.io/v1
+  kind: Certificate
+  metadata: { name: lab-ca, namespace: secure-web }
+  spec:
+    isCA: true
+    commonName: Lab CA
+    secretName: lab-ca
+    issuerRef: { name: bootstrap, kind: Issuer }
+  ---
+  apiVersion: cert-manager.io/v1
+  kind: Issuer
+  metadata: { name: lab-ca, namespace: secure-web }
+  spec: { ca: { secretName: lab-ca } }
+  YAML
+  kubectl -n secure-web wait --for=condition=Ready issuer/lab-ca --timeout=90s
+  mkdir -p /root/tls
+  kubectl -n secure-web get secret lab-ca -o jsonpath='{.data.tls\.crt}' | base64 -d > /root/tls/ca.crt
+task: |
+  cert-manager runs in the cluster, and the Issuer `lab-ca` (namespace `secure-web`) signs certificates.
+  Publish the Service `web` (port 80) of `secure-web` with HTTPS for the hostname `app.secure.lab`:
+
+  1. Create the Gateway `web-tls` (GatewayClass `cilium`) with two listeners:
+     - `https`: port 443, protocol HTTPS, hostname `app.secure.lab`. TLS ends at the Gateway, and the
+       certificate is in the Secret `app-secure-tls`;
+     - `http`: port 80, protocol HTTP, the same hostname.
+
+     Let **cert-manager create the certificate** from an annotation on the Gateway. Do not make the
+     Secret by hand.
+  2. Create the HTTPRoute `web` on the listener `https`, to the Service `web`.
+  3. Create the HTTPRoute `web-redirect` on the listener `http`: it redirects every request to HTTPS
+     with the code 301.
+
+  Test: `curl --cacert /root/tls/ca.crt --resolve app.secure.lab:443:<IP> https://app.secure.lab/hostname`
+checks:
+  - name: cert-manager made the certificate app-secure-tls for the Gateway
+    run: |
+      kubectl -n secure-web get certificate app-secure-tls -o json | jq -e '
+        (.status.conditions[] | select(.type == "Ready") | .status) == "True"
+        and .spec.dnsNames == ["app.secure.lab"] and .spec.issuerRef.name == "lab-ca"
+        and .metadata.ownerReferences[0].kind == "Gateway"'
+  - name: HTTPS works with a certificate of the Lab CA
+    run: |
+      ip=$(kubectl -n secure-web get gateway web-tls -o jsonpath='{.status.addresses[0].value}')
+      curl -s --max-time 5 --cacert /root/tls/ca.crt --resolve "app.secure.lab:443:$ip" https://app.secure.lab/hostname | grep '^web-'
+  - name: HTTP redirects to HTTPS with the code 301
+    run: |
+      ip=$(kubectl -n secure-web get gateway web-tls -o jsonpath='{.status.addresses[0].value}')
+      out=$(curl -s --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "app.secure.lab:80:$ip" http://app.secure.lab/hostname)
+      echo "$out" | grep -E '^301 https://app\.secure\.lab(:443)?/hostname$'
+solution: |
+  cat <<'YAML' | kubectl apply -n secure-web -f -
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: Gateway
+  metadata:
+    name: web-tls
+    annotations: { cert-manager.io/issuer: lab-ca }
+  spec:
+    gatewayClassName: cilium
+    listeners:
+      - name: https
+        protocol: HTTPS
+        port: 443
+        hostname: app.secure.lab
+        tls:
+          mode: Terminate
+          certificateRefs: [{ name: app-secure-tls }]
+      - { name: http, protocol: HTTP, port: 80, hostname: app.secure.lab }
+  ---
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: HTTPRoute
+  metadata: { name: web }
+  spec:
+    parentRefs: [{ name: web-tls, sectionName: https }]
+    hostnames: [app.secure.lab]
+    rules: [{ backendRefs: [{ name: web, port: 80 }] }]
+  ---
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: HTTPRoute
+  metadata: { name: web-redirect }
+  spec:
+    parentRefs: [{ name: web-tls, sectionName: http }]
+    hostnames: [app.secure.lab]
+    rules:
+      - filters:
+          - type: RequestRedirect
+            requestRedirect: { scheme: https, statusCode: 301 }
+  YAML
+  kubectl -n secure-web get certificate,secret
+  IP=$(kubectl -n secure-web get gateway web-tls -o jsonpath='{.status.addresses[0].value}')
+  curl --cacert /root/tls/ca.crt --resolve app.secure.lab:443:$IP https://app.secure.lab/hostname
+  # sectionName connects a route to ONE listener. Without it, the route uses both listeners.
+docs:
+  - https://cert-manager.io/docs/usage/gateway/
+  - https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/https/

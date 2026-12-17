@@ -1,0 +1,47 @@
+#!/bin/bash
+# Runs once at boot (lab-node.service): accept the SSH key of the lab terminal, import the lab images,
+# then run kubeadm init, or kubeadm join when LAB_JOIN has the name of a control plane.
+# No CNI plugin is installed here. The variables come from the compose file:
+#   LAB_JOIN        join this control plane (empty: this node is a control plane)
+#   LAB_KUBE_PROXY  "no" = do not install kube-proxy (Cilium replaces it)
+#   LAB_PODS / LAB_SERVICES   Pod and Service networks (control plane)
+set -u
+eval "$(tr '\0' '\n' < /proc/1/environ | grep '^LAB_' | sed "s/=\(.*\)/='\1'/")"
+name=$(hostname)
+mkdir -p /root/.ssh && chmod 700 /root/.ssh
+until [ -s /lab/ssh/id_ed25519.pub ]; do sleep 1; done
+cp /lab/ssh/id_ed25519.pub /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+[ -f /etc/kubernetes/kubelet.conf ] && exit 0
+rm -f /etc/cni/net.d/*
+exec >/var/log/lab-node.log 2>&1
+set -x
+ctr -n k8s.io images import /opt/lab/images.tar || exit 1
+
+ip=$(hostname -i | awk '{print $1}')
+if [ -n "${LAB_JOIN:-}" ]; then
+  until curl -sk "https://$LAB_JOIN:6443/readyz" | grep -q ok; do sleep 2; done
+  cat > /etc/kubernetes/lab-join.yaml <<YAML
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+discovery:
+  bootstrapToken: { token: abcdef.0123456789abcdef, apiServerEndpoint: "$LAB_JOIN:6443", unsafeSkipCAVerification: true }
+nodeRegistration:
+  name: $name
+  criSocket: unix:///run/containerd/containerd.sock
+  ignorePreflightErrors: [all]
+  kubeletExtraArgs: [{ name: node-ip, value: "$ip" }]
+YAML
+  for _ in 1 2 3 4 5; do kubeadm join --config /etc/kubernetes/lab-join.yaml && exit 0; sleep 5; done
+  exit 1
+fi
+
+sed -e "s/@IP@/$ip/g" -e "s/@NAME@/$name/g" -e "s/@VERSION@/$(cat /kind/version)/" \
+    -e "s#@PODS@#${LAB_PODS:-10.244.0.0/16}#" -e "s#@SERVICES@#${LAB_SERVICES:-10.96.0.0/16}#" \
+    /opt/lab/kubeadm.yaml > /etc/kubernetes/lab-kubeadm.yaml
+skip=; [ "${LAB_KUBE_PROXY:-yes}" = no ] && skip=--skip-phases=addon/kube-proxy
+kubeadm init --config /etc/kubernetes/lab-kubeadm.yaml --skip-token-print $skip || exit 1
+export KUBECONFIG=/etc/kubernetes/admin.conf
+kubectl taint nodes "$name" node-role.kubernetes.io/control-plane:NoSchedule-
+kubectl label nodes "$name" node.kubernetes.io/exclude-from-external-load-balancers-
+mkdir -p /root/.kube /lab/kube && cp /etc/kubernetes/admin.conf /root/.kube/config
+cp /etc/kubernetes/admin.conf "/lab/kube/$name.tmp" && mv "/lab/kube/$name.tmp" "/lab/kube/$name"

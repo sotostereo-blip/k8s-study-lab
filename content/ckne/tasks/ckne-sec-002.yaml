@@ -1,0 +1,79 @@
+id: ckne-sec-002
+title: Allow only GET requests and one external name
+domain: security
+difficulty: 3
+minutes: 12
+environment: ckne
+setup: |
+  lab-net web reports api
+  lab-net client reports viewer
+  lab-net wait reports
+  kubectl -n reports delete cnp --all >/dev/null 2>&1 || true
+task: |
+  A normal NetworkPolicy knows only addresses and ports. In the namespace `reports`, use a
+  **CiliumNetworkPolicy** to look at the HTTP requests and the DNS names:
+
+  1. `api-read-only`: the Pods `app: api` accept traffic only from the Pods `app: viewer`, only on port
+     8080 (TCP), and only HTTP **GET** requests with the path `/hostname`.
+  2. `viewer-egress`: the Pods `app: viewer` may connect only to
+     - the cluster DNS (namespace `kube-system`, label `k8s-app: kube-dns`, port 53), with inspection of
+       all DNS names;
+     - the Pods `app: api` on port 8080;
+     - the external name `example.com` on port 443 (TCP), by name (`toFQDNs`) and not by IP address.
+
+  Test: `lab-net curl reports viewer -o /dev/null -w '%{http_code}\n' http://api/hostname` (200) and
+  `http://api/clientip` (403).
+checks:
+  - name: GET /hostname works, GET /clientip gets 403
+    run: |
+      [ "$(lab-net curl reports viewer -o /dev/null -w '%{http_code}' http://api/hostname)" = 200 ] &&
+      [ "$(lab-net curl reports viewer -o /dev/null -w '%{http_code}' http://api/clientip)" = 403 ]
+  - name: POST /hostname gets 403
+    run: |
+      [ "$(lab-net curl reports viewer -o /dev/null -w '%{http_code}' -X POST http://api/hostname)" = 403 ]
+  - name: viewer may use example.com only by name, on port 443
+    run: |
+      kubectl -n reports get cnp viewer-egress -o json | jq -e '
+        [.spec.egress[] | select(.toFQDNs != null)] as $f
+        | ($f | length) == 1 and $f[0].toFQDNs == [{"matchName": "example.com"}]
+        and ([$f[0].toPorts[].ports[].port] == ["443"])
+        and any(.spec.egress[]; any(.toPorts[]?; .rules.dns != null))'
+  - name: viewer cannot connect to another outside server
+    run: |
+      r=$(getent hosts router | awk '{print $1}')
+      kubectl -n reports get pod viewer && ! lab-net curl reports viewer --max-time 3 "http://$r"
+solution: |
+  cat <<'YAML' | kubectl apply -n reports -f -
+  apiVersion: cilium.io/v2
+  kind: CiliumNetworkPolicy
+  metadata: { name: api-read-only }
+  spec:
+    endpointSelector: { matchLabels: { app: api } }
+    ingress:
+      - fromEndpoints: [{ matchLabels: { app: viewer } }]
+        toPorts:
+          - ports: [{ port: "8080", protocol: TCP }]
+            rules:
+              http: [{ method: GET, path: "/hostname" }]
+  ---
+  apiVersion: cilium.io/v2
+  kind: CiliumNetworkPolicy
+  metadata: { name: viewer-egress }
+  spec:
+    endpointSelector: { matchLabels: { app: viewer } }
+    egress:
+      - toEndpoints:
+          - matchLabels: { k8s:io.kubernetes.pod.namespace: kube-system, k8s-app: kube-dns }
+        toPorts:
+          - ports: [{ port: "53", protocol: ANY }]
+            rules: { dns: [{ matchPattern: "*" }] }
+      - toEndpoints: [{ matchLabels: { app: api } }]
+        toPorts: [{ ports: [{ port: "8080", protocol: TCP }] }]
+      - toFQDNs: [{ matchName: example.com }]
+        toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+  YAML
+  # An L3/L4 policy drops the packet (the client waits: timeout). An L7 rule is applied by the Envoy
+  # proxy, which answers 403. toFQDNs needs the DNS rule: Cilium learns the IP addresses from the answers.
+docs:
+  - https://docs.cilium.io/en/stable/security/policy/language/
+  - https://docs.cilium.io/en/stable/security/dns/

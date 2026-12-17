@@ -1,0 +1,202 @@
+domain: traffic
+questions:
+  - id: ckne-traffic-001
+    difficulty: 2
+    type: single
+    question: "Why is a normal round-robin load balancer often a bad choice for LLM model servers?"
+    options:
+      - id: a
+        text: "LLM requests cannot use HTTP, only raw TCP connections"
+        why: "Most model servers have an HTTP API."
+      - id: b
+        text: "The model servers must always run on the same node"
+        why: "They can run on many nodes. Each one needs its own accelerator (GPU)."
+      - id: c
+        text: "Round-robin cannot send requests to more than one Service"
+        why: "Weights and several backends are possible. They are only not enough here."
+      - id: d
+        text: "The cost of requests is very different, and the state of each server matters"
+    answer: [d]
+    explanation: "One request can need 100 times more GPU time than another. Also the queue and the KV cache (saved parts of earlier prompts) are different on each server. An inference-aware gateway uses these facts to choose the server."
+    docs:
+      - https://gateway-api-inference-extension.sigs.k8s.io/
+    glossary: [net-inference-extension]
+
+  - id: ckne-traffic-002
+    difficulty: 3
+    type: single
+    question: "In the Gateway API Inference Extension, what does the Endpoint Picker (EPP) do?"
+    options:
+      - id: a
+        text: "It creates new model server Pods when the queue is long"
+        why: "Scaling is the work of an autoscaler such as HPA or KEDA."
+      - id: b
+        text: "It chooses the best Pod of the InferencePool for each request"
+      - id: c
+        text: "It translates the request from one language to another"
+        why: "The picker only makes a routing decision."
+      - id: d
+        text: "It downloads the model to the nodes before the Pods start"
+        why: "Model download is part of the model server or of the storage setup."
+    answer: [b]
+    explanation: "An HTTPRoute sends traffic to an InferencePool (a group of model server Pods). The gateway asks the Endpoint Picker for each request. The picker looks at data like the queue length, the KV cache and the loaded LoRA adapters."
+    docs:
+      - https://gateway-api-inference-extension.sigs.k8s.io/
+    glossary: [net-inference-extension, net-inferencepool]
+
+  - id: ckne-traffic-003
+    difficulty: 2
+    type: single
+    question: "An HTTPRoute sends LLM requests to a model server. Long answers (streaming) stop after some seconds with HTTP 504. What do you change?"
+    options:
+      - id: a
+        text: "Increase timeouts.request in the rule of the HTTPRoute"
+      - id: b
+        text: "Increase the weight of the backend in the HTTPRoute"
+        why: "The weight divides the traffic between backends. It has no effect on time."
+      - id: c
+        text: "Use the path type Exact and not PathPrefix in the rule"
+        why: "The path type decides which requests match. The requests already arrive."
+      - id: d
+        text: "Add a RequestRedirect filter to the same rule"
+        why: "A redirect sends the client to another URL, and the timeout is still there."
+    answer: [a]
+    explanation: "504 means Gateway Timeout: the proxy stopped waiting. `timeouts.request` limits the whole request, with all of the streaming answer. Use different rules for fast and slow models."
+    docs:
+      - https://gateway-api.sigs.k8s.io/guides/user-guides/http-timeouts/
+    glossary: [httproute]
+
+  - id: ckne-traffic-004
+    difficulty: 1
+    type: single
+    question: "What is an egress gateway used for?"
+    options:
+      - id: a
+        text: "To give every Pod its own public IP address"
+        why: "It does the opposite: many Pods share a small number of addresses."
+      - id: b
+        text: "To accept HTTP requests that come from the internet"
+        why: "That is an ingress gateway."
+      - id: c
+        text: "To send selected outgoing traffic through fixed nodes and IP addresses"
+      - id: d
+        text: "To find the names of external servers faster"
+        why: "That is DNS caching."
+    answer: [c]
+    explanation: "External firewalls often allow only known IP addresses. Pod addresses change, and normally the traffic leaves with the address of the node of the Pod. The egress gateway does SNAT to a predictable address."
+    docs:
+      - https://docs.cilium.io/en/stable/network/egress-gateway/egress-gateway/
+    glossary: [egress-gateway]
+
+  - id: ckne-traffic-005
+    difficulty: 2
+    type: single
+    question: "What does BGP do for a bare-metal Kubernetes cluster?"
+    options:
+      - id: a
+        text: "It encrypts the traffic between the cluster and the routers"
+        why: "BGP exchanges routes. It does not encrypt the traffic of the users."
+      - id: b
+        text: "It tells the routers which nodes can reach Service or Pod addresses"
+      - id: c
+        text: "It creates DNS names for Services of the type LoadBalancer"
+        why: "A tool such as ExternalDNS creates DNS records."
+      - id: d
+        text: "It selects the Pod with the lowest CPU load for each request"
+        why: "BGP works with network routes. It knows nothing about the load of Pods."
+    answer: [b]
+    explanation: "The nodes have a BGP session with the routers and announce the Service IP or Pod CIDR. If several nodes announce the same address, the router can divide the traffic between them (ECMP)."
+    docs:
+      - https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane/
+    glossary: [net-bgp]
+
+  - id: ckne-traffic-006
+    difficulty: 2
+    type: single
+    question: "When can you use L2 announcements, and when do you need BGP, for the external IP of a Service?"
+    options:
+      - id: a
+        text: "L2 works for HTTP only, and BGP works for all the protocols"
+        why: "Both make an IP address reachable, for every protocol."
+      - id: b
+        text: "L2 needs a cloud provider, and BGP works without a cloud"
+        why: "Both are made for networks without a cloud load balancer."
+      - id: c
+        text: "L2 works through routers, and BGP works only in one network"
+        why: "It is the other way round."
+      - id: d
+        text: "L2 works only in the same local network, and BGP works through routers"
+    answer: [d]
+    explanation: "L2 announcements answer ARP (or NDP) requests, so the client or its router must be in the same local network. One node gets all the traffic of one address. BGP gives the route to the routers and can use many nodes."
+    docs:
+      - https://docs.cilium.io/en/stable/network/l2-announcements/
+      - https://docs.cilium.io/en/stable/network/bgp-control-plane/bgp-control-plane/
+    glossary: [net-l2-announcement, net-bgp]
+
+  - id: ckne-traffic-007
+    difficulty: 2
+    type: multiple
+    question: "You want to connect two clusters with Cilium Cluster Mesh. Which TWO conditions must be true? (Choose two.)"
+    options:
+      - id: a
+        text: "The Pod networks of the clusters do not overlap"
+      - id: b
+        text: "The nodes of both clusters have the same names"
+        why: "Node names can be different."
+      - id: c
+        text: "Each cluster has its own name and its own cluster ID"
+      - id: d
+        text: "Both clusters run in the same cloud region"
+        why: "The clusters can be in different places, if the nodes can reach each other."
+      - id: e
+        text: "Only one of the clusters runs the Cilium agent"
+        why: "Both clusters need Cilium, with the same datapath mode."
+    answer: [a, c]
+    explanation: "A Pod connects directly to a Pod of the other cluster, so each Pod address must be unique. The cluster ID is a part of the security identities. The nodes also need IP connectivity between the clusters."
+    docs:
+      - https://docs.cilium.io/en/stable/network/clustermesh/clustermesh/
+    glossary: [net-cluster-mesh]
+
+  - id: ckne-traffic-008
+    difficulty: 3
+    type: single
+    question: "The Service cart is a global Service in two connected clusters (Cilium Cluster Mesh). Requests must stay in the local cluster, and use the other cluster only when no local Pod is healthy. What do you set?"
+    options:
+      - id: a
+        text: "service.cilium.io/shared: \"false\" in both clusters"
+        why: "Then the clusters do not share their Pods with each other, so there is no failover."
+      - id: b
+        text: "service.cilium.io/global: \"false\" in one cluster"
+        why: "Then this cluster only uses its own Pods."
+      - id: c
+        text: "service.cilium.io/affinity: \"local\" on the Service"
+      - id: d
+        text: "sessionAffinity: ClientIP on the Service"
+        why: "It sends one client always to the same Pod. It does not prefer a cluster."
+    answer: [c]
+    explanation: "Without the annotation, the traffic is divided between the Pods of all clusters. `affinity: local` prefers the local Pods, and `remote` prefers the other clusters."
+    docs:
+      - https://docs.cilium.io/en/stable/network/clustermesh/services/
+    glossary: [net-cluster-mesh]
+
+  - id: ckne-traffic-009
+    difficulty: 3
+    type: single
+    question: "In the Kubernetes Multi-Cluster Services API (MCS), you create a ServiceExport for the Service api in the namespace shop. Which name do clients in the other clusters of the set use?"
+    options:
+      - id: a
+        text: "api.shop.svc.cluster.local"
+        why: "This name is for the Service in the local cluster."
+      - id: b
+        text: "api.shop.svc.clusterset.local"
+      - id: c
+        text: "api.shop.global.example.com"
+        why: "This is not a name from the MCS API. You would need your own public DNS for it."
+      - id: d
+        text: "api.clusterset.shop.local"
+        why: "The order is wrong: Service name, namespace, svc, and then the zone."
+    answer: [b]
+    explanation: "The ServiceExport says: share this Service. The implementation creates a ServiceImport in the clusters of the set. DNS uses the zone `clusterset.local`, so the local name does not change its meaning."
+    docs:
+      - https://multicluster.sigs.k8s.io/concepts/multicluster-services-api/
+    glossary: [net-mcs]

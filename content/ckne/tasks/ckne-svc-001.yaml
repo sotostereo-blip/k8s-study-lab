@@ -1,0 +1,77 @@
+id: ckne-svc-001
+title: A LoadBalancer Service without a cloud
+domain: services-dns
+difficulty: 3
+minutes: 10
+environment: ckne
+setup: |
+  lab-net web front web 2
+  lab-net wait front
+  mkdir -p /root/front
+  net=$(getent hosts controlplane | awk '{print $1}' | cut -d. -f1-3)
+  echo "$net.240 - $net.249" > /root/front/free-ips.txt
+task: |
+  The Deployment `web` in the namespace `front` must be reachable from **outside** the cluster on its
+  own IP address. There is no cloud load balancer, but Cilium can do this work. The free addresses of
+  the node network are in `/root/front/free-ips.txt`.
+
+  1. Create a `CiliumLoadBalancerIPPool` `front-pool` with exactly that range. It must give addresses
+     only to Services with the label `pool: front`.
+  2. Create a `CiliumL2AnnouncementPolicy` `front-l2` that answers ARP requests for the load balancer IP
+     of the same Services.
+  3. Create the Service `web-public` in `front`: type `LoadBalancer`, port 80 to port 8080 of the Pods of
+     `web`, label `pool: front`. The Pods must see the **real client IP address**
+     (`externalTrafficPolicy: Local`).
+
+  Test from this terminal (it is outside the cluster): `curl http://<external IP>/clientip`
+checks:
+  - name: Service web-public has an external IP from the range
+    run: |
+      ip=$(kubectl -n front get svc web-public -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+      pre=$(cut -d. -f1-3 /root/front/free-ips.txt | head -1)
+      [ "${ip%.*}" = "$pre" ] && [ "${ip##*.}" -ge 240 ] && [ "${ip##*.}" -le 249 ]
+  - name: The pool only selects Services with pool=front
+    run: |
+      kubectl get ciliumloadbalancerippool front-pool -o json | jq -e '.spec.serviceSelector.matchLabels.pool == "front"'
+  - name: The L2 policy announces load balancer IPs
+    run: kubectl get ciliuml2announcementpolicy front-l2 -o json | jq -e '.spec.loadBalancerIPs == true'
+  - name: Port 80 answers from outside and the Pod sees the client IP
+    run: |
+      ip=$(kubectl -n front get svc web-public -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+      me=$(hostname -i | awk '{print $1}')
+      curl -s --max-time 5 "http://$ip/clientip" | grep "^$me:"
+solution: |
+  cat /root/front/free-ips.txt
+  START=$(awk '{print $1}' /root/front/free-ips.txt); STOP=$(awk '{print $3}' /root/front/free-ips.txt)
+  cat <<YAML | kubectl apply -f -
+  apiVersion: cilium.io/v2
+  kind: CiliumLoadBalancerIPPool
+  metadata: { name: front-pool }
+  spec:
+    serviceSelector: { matchLabels: { pool: front } }
+    blocks: [{ start: "$START", stop: "$STOP" }]
+  ---
+  apiVersion: cilium.io/v2alpha1
+  kind: CiliumL2AnnouncementPolicy
+  metadata: { name: front-l2 }
+  spec:
+    serviceSelector: { matchLabels: { pool: front } }
+    loadBalancerIPs: true
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata: { name: web-public, namespace: front, labels: { pool: front } }
+  spec:
+    type: LoadBalancer
+    externalTrafficPolicy: Local
+    selector: { app: web }
+    ports: [{ port: 80, targetPort: 8080 }]
+  YAML
+  kubectl -n front get svc web-public
+  curl "http://$(kubectl -n front get svc web-public -o jsonpath='{.status.loadBalancer.ingress[0].ip}')/clientip"
+  # The pool gives the address. The L2 policy makes one node answer "this IP is mine" (ARP).
+  # With externalTrafficPolicy: Cluster the Pod can see the IP of a node and not the client IP.
+docs:
+  - https://docs.cilium.io/en/stable/network/lb-ipam/
+  - https://docs.cilium.io/en/stable/network/l2-announcements/
+  - https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip

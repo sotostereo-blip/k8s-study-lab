@@ -1,0 +1,27 @@
+source /usr/share/bash-completion/bash_completion 2>/dev/null
+for c in kubectl helm cilium hubble; do source <($c completion bash 2>/dev/null); done
+alias k=kubectl
+complete -o default -F __start_kubectl k
+export do="--dry-run=client -o yaml"
+export EDITOR=vim
+PS1='\[\e[34m\]lab\[\e[0m\]:\w\$ '
+echo "CKNE network lab ready (Kubernetes 1.37)."
+case "${LAB_PROFILE:-cilium}" in
+cilium) cat <<'MSG'
+  Cilium 1.20 without kube-proxy:  cilium status · cilium config view · /opt/lab/cilium.yaml (Helm values)
+  Flows:        hubble observe -P -n <namespace>      (-P opens the port-forward for you)
+  Nodes:        ssh controlplane · ssh node01         (ip, iptables, tcpdump, conntrack, crictl)
+  Outside host: http://router (answers with your IP), DNS server for corp.lab, BGP router AS 65000
+MSG
+;;
+bare) cat <<'MSG'
+  The cluster has kube-proxy but NO CNI plugin, so the nodes are NotReady.
+  Nodes:  ssh controlplane · ssh node01   Charts: /opt/charts   Cilium and Hubble command line tools are installed.
+MSG
+;;
+mesh) cat <<'MSG'
+  Two clusters with Cilium 1.20:  kubectl --context east … · kubectl --context west … · cilium --context east status
+MSG
+;;
+esac
+echo "  Test apps:    lab-net (run it with no arguments for help)"

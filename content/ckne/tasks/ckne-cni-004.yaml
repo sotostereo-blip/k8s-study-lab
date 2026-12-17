@@ -1,0 +1,57 @@
+id: ckne-cni-004
+title: Pods on different nodes cannot talk
+domain: cni
+difficulty: 3
+minutes: 12
+environment: ckne
+mock_exam: false   # breaks the network between the nodes for every other task
+setup: |
+  lab-net web rails web-a 1 controlplane
+  lab-net web rails web-b 1 node01
+  lab-net client rails probe node01
+  lab-net wait rails
+  ssh -n node01 "iptables -t raw -I PREROUTING 1 -p udp --dport 8472 -j DROP"
+task: |
+  In the namespace `rails`, the Pod `probe` runs on `node01`. It reaches `web-b` (same node)
+  but not `web-a` (on `controlplane`). Nobody changed a NetworkPolicy.
+
+  Find the cause on the nodes with the Linux tools (`tcpdump`, `iptables`, `ip`) and remove it.
+
+  1. Repair the connection between Pods on different nodes. Do not restart or reinstall Cilium.
+  2. Write the **UDP port** of the tunnel traffic that was blocked to `/root/tunnel-port.txt`
+     on the terminal machine.
+
+  Test: `lab-net curl rails probe http://web-a/hostname`
+checks:
+  - name: probe reaches web-a on the other node
+    run: lab-net curl rails probe http://web-a/hostname | grep web-a-
+  - name: No firewall rule on the nodes drops traffic to port 8472
+    run: |
+      rules=$(for n in controlplane node01; do ssh -n $n iptables-save || exit 1; done)
+      [ -n "$rules" ] && ! echo "$rules" | grep -e '--dport 8472' | grep -e '-j DROP'
+  - name: tunnel-port.txt has the right port
+    run: '[ "$(tr -dc 0-9 < /root/tunnel-port.txt)" = 8472 ]'
+  - name: probe reaches web-b on the same node
+    run: lab-net curl rails probe http://web-b/hostname | grep web-b-
+    guard: true
+solution: |
+  lab-net curl rails probe http://web-b/hostname      # works: same node
+  lab-net curl rails probe http://web-a/hostname      # no answer: other node
+  cilium config view | grep -E 'routing-mode|tunnel-protocol'    # tunnel, vxlan
+
+  # Are the tunnel packets sent and do they arrive? (VXLAN in Cilium uses UDP 8472)
+  lab-net curl rails probe --max-time 15 http://web-a/hostname &     # make some traffic
+  ssh node01 "tcpdump -ni eth0 -c 2 udp port 8472"               # packets arrive at the node...
+  ssh node01 "iptables-save -c | grep -E 'DROP|REJECT'"          # ...and a rule in the table raw drops them
+  ssh node01 "iptables -t raw -D PREROUTING -p udp --dport 8472 -j DROP"
+
+  echo 8472 > /root/tunnel-port.txt
+  lab-net curl rails probe http://web-a/hostname
+  # tcpdump sees packets BEFORE iptables: "I see the packet but the program does not get it" points to
+  # the firewall. `iptables -L` shows only the table filter; iptables-save shows all tables.
+auto_solution: |
+  ssh -n node01 "iptables -t raw -D PREROUTING -p udp --dport 8472 -j DROP"
+  echo 8472 > /root/tunnel-port.txt
+docs:
+  - https://docs.cilium.io/en/stable/operations/system_requirements/#firewall-rules
+  - https://docs.cilium.io/en/stable/network/concepts/routing/

@@ -136,6 +136,37 @@ certifications:
         - Counts toward Kubestronaut (pass KCNA, KCSA, CKA, CKAD and CKS).
       checked: "2026-11"
       url: https://training.linuxfoundation.org/certification/certified-kubernetes-security-specialist/
+  - id: ckne
+    name: Certified Kubernetes Network Engineer
+    short: CKNE
+    area: Kubernetes
+    after: [cka]   # suggested study order (not required)
+    exam: ckne
+    track: ckne
+    description: Hands-on Kubernetes networking (CNI, DNS, Gateway API, BGP, network policies, encryption, Hubble, tracing) and concept questions.
+    official:
+      provider: Linux Foundation / CNCF
+      format: Performance-based. You solve tasks in a Linux remote desktop (terminal and web tools) on real clusters, online with a proctor
+      questions: 15-20 tasks (official, CKNE Important Instructions)
+      minutes: 120
+      passing: 67% (official, Linux Foundation CKNE FAQ)
+      cost: USD 445
+      includes:
+        - One free retake
+        - Two killer.sh simulator sessions (36 hours each)
+        - 12 months to schedule the exam after you buy it
+      prerequisites: None, but the official page says that it assumes CKA-level Kubernetes skills
+      valid: 2 years
+      valid_years: 2
+      renewal: Pass the same exam again before your certification expires.
+      notes:
+        - The exam environment runs Kubernetes v1.37 (CKNE Important Instructions).
+        - You can open the Kubernetes, Cilium and Istio documentation during the exam. The Gateway API site and the Helm docs are not in the CKNE list.
+        - Tools that may appear in the exam (official list) are Istio, Cilium, Envoy, Gateway API, Hubble, Prometheus, Helm, Jaeger and cert-manager.
+        - "Domains: Core Infrastructure and CNI 15%, Service Networking and DNS 25%, Advanced Traffic Management 20%, Network Security and Policy 25%, Observability 15%."
+        - From February 15, 2027, you need the CKNE to earn the Kubestronaut title.
+      checked: "2026-12"
+      url: https://training.linuxfoundation.org/certification/certified-kubernetes-network-engineer-ckne/
   - id: ica
     name: Istio Certified Associate
     short: ICA
@@ -501,5 +532,5 @@ programs:
   - id: kubestronaut
     name: Kubestronaut
     certs: [kcna, kcsa, cka, ckad, cks]
-    description: CNCF program for people who hold all five Kubernetes certifications at the same time (all must be active).
+    description: CNCF program for people who hold all five Kubernetes certifications at the same time (all must be active). From February 15, 2027, CNCF also requires the CKNE.
     url: https://www.cncf.io/training/kubestronaut/

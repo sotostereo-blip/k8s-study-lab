@@ -1,0 +1,14 @@
+# Addresses for the Services that Cilium creates for Gateways (other LoadBalancer Services are not selected)
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata: { name: gateways }
+spec:
+  serviceSelector: { matchExpressions: [{ key: gateway.networking.k8s.io/gateway-name, operator: Exists }] }
+  blocks: [{ start: "@NET@.210", stop: "@NET@.229" }]
+---
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata: { name: gateways }
+spec:
+  serviceSelector: { matchExpressions: [{ key: gateway.networking.k8s.io/gateway-name, operator: Exists }] }
+  loadBalancerIPs: true

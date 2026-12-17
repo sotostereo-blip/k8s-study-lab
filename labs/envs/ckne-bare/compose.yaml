@@ -1,0 +1,31 @@
+# CKNE: a 2-node kubeadm cluster (v1.37) with kube-proxy but WITHOUT a CNI plugin (the nodes are NotReady).
+# For the tasks where you install or write the CNI configuration.
+x-node: &node
+  build: ../../ckne-node
+  image: k8s-study-lab/ckne-node:1
+  privileged: true
+  cgroup: private
+  security_opt: [seccomp=unconfined, apparmor=unconfined]
+  tmpfs: ["/tmp", "/run"]
+  stop_signal: SIGRTMIN+3
+  stop_grace_period: 20s
+  volumes: ["lab:/lab", "/var", "/lib/modules:/lib/modules:ro"]
+services:
+  controlplane:
+    <<: *node
+    hostname: controlplane
+    environment: { container: docker }
+  node01:
+    <<: *node
+    hostname: node01
+    environment: { container: docker, LAB_JOIN: controlplane }
+  toolbox:
+    build: ../../toolbox-ckne
+    image: k8s-study-lab/toolbox-ckne:1
+    depends_on: [controlplane, node01]
+    cap_add: [NET_ADMIN]
+    environment: { LAB_PROFILE: bare }
+    ports: ["127.0.0.1:${TERMINAL_PORT:-7681}:7681"]
+    volumes: ["lab:/lab"]
+volumes:
+  lab: {}

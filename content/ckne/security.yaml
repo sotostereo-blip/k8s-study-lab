@@ -1,0 +1,246 @@
+domain: security
+questions:
+  - id: ckne-sec-001
+    difficulty: 1
+    type: single
+    question: "A namespace has no NetworkPolicy. Which traffic can its Pods receive?"
+    options:
+      - id: a
+        text: "No traffic"
+        why: "This is the situation after you add a default-deny policy."
+      - id: b
+        text: "Only traffic from the same namespace"
+        why: "Namespaces do not limit the network traffic."
+      - id: c
+        text: "Only traffic that goes through a Service"
+        why: "Pods can also connect directly to the IP address of another Pod."
+      - id: d
+        text: "All traffic, from every namespace"
+    answer: [d]
+    explanation: "Without a policy a Pod is \"not isolated\", and everything is allowed. A Pod becomes isolated for a direction (ingress or egress) when at least one policy selects it for that direction."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+    glossary: [network-policy]
+
+  - id: ckne-sec-002
+    difficulty: 2
+    type: single
+    question: "You add a NetworkPolicy that denies all egress in the namespace shop. Now the applications cannot even find the name of the database, which has its own allow rule. What is missing?"
+    options:
+      - id: a
+        text: "A rule that allows UDP and TCP port 53 to the cluster DNS"
+      - id: b
+        text: "A rule that allows ICMP between all the Pods of shop"
+        why: "Programs do not need ICMP (ping) to find a name."
+      - id: c
+        text: "The plugin `forward` in the CoreDNS configuration"
+        why: "It sends queries for external names. The query does not arrive at CoreDNS."
+      - id: d
+        text: "A Service without a selector for the database"
+        why: "The problem is the name lookup, and the other Pods are already allowed."
+    answer: [a]
+    explanation: "Default-deny egress also blocks DNS. Allow port 53, UDP and TCP, to the Pods `k8s-app: kube-dns` in `kube-system`. This is the most common mistake with egress policies."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+    glossary: [network-policy, default-deny, coredns]
+
+  - id: ckne-sec-003
+    difficulty: 3
+    type: single
+    question: "An ingress rule has ONE item in `from`, with both a namespaceSelector (team=a) and a podSelector (app=web). Which Pods may connect?"
+    options:
+      - id: a
+        text: "All Pods of namespaces with team=a, and all Pods with app=web of every namespace"
+        why: "This would be OR between any namespaces. A podSelector alone never looks in other namespaces."
+      - id: b
+        text: "All Pods of namespaces with team=a, and Pods with app=web of the same namespace"
+        why: "This is the result of TWO items in the list, one for each selector."
+      - id: c
+        text: "Only Pods with app=web in namespaces with team=a"
+      - id: d
+        text: "Only Pods with app=web in the same namespace as the policy"
+        why: "This is the result of a podSelector alone."
+    answer: [c]
+    explanation: "In one item, both selectors must match (AND). In two items, one match is enough (OR). In YAML, the difference is only one dash, so check it with a test."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+    glossary: [network-policy]
+
+  - id: ckne-sec-004
+    difficulty: 1
+    type: single
+    question: "You create a NetworkPolicy, and the API server accepts it, but the traffic is not blocked. What is the most likely cause?"
+    options:
+      - id: a
+        text: "The CNI plugin of the cluster does not support NetworkPolicy"
+      - id: b
+        text: "A NetworkPolicy works only after a restart of the Pods"
+        why: "A policy works for running Pods at once, or after a very short time."
+      - id: c
+        text: "The policy must have a higher priority than the others"
+        why: "A standard NetworkPolicy has no priority."
+      - id: d
+        text: "kube-proxy must run in the nftables mode for policies"
+        why: "kube-proxy handles Services. It does not apply policies."
+    answer: [a]
+    explanation: "Kubernetes only saves the object. The network plugin applies the rules. A plugin without this feature (for example plain Flannel) ignores the policy, without an error message."
+    docs:
+      - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+    glossary: [network-policy, cni]
+
+  - id: ckne-sec-005
+    difficulty: 2
+    type: single
+    question: "What can a CiliumNetworkPolicy do that a standard NetworkPolicy cannot?"
+    options:
+      - id: a
+        text: "Select Pods by label in other namespaces"
+        why: "A standard policy can do this with a namespaceSelector and a podSelector."
+      - id: b
+        text: "Limit outgoing traffic to a CIDR range and a port"
+        why: "A standard policy can do this with `ipBlock` and `ports`."
+      - id: c
+        text: "Deny all the traffic to the Pods of a namespace"
+        why: "A standard policy with an empty podSelector and no rules does this."
+      - id: d
+        text: "Allow only GET requests to one path of an HTTP service"
+    answer: [d]
+    explanation: "A standard NetworkPolicy works with IP addresses and ports (layers 3 and 4). Cilium also understands layer 7 (HTTP) and DNS names (`toFQDNs`). A proxy (Envoy) checks the HTTP requests."
+    docs:
+      - https://docs.cilium.io/en/stable/security/policy/language/
+    glossary: [net-cilium-network-policy]
+
+  - id: ckne-sec-006
+    difficulty: 2
+    type: single
+    question: "You turn on WireGuard encryption in Cilium. What is encrypted with the default settings?"
+    options:
+      - id: a
+        text: "All traffic, also between two Pods of the same node"
+        why: "Traffic inside one node does not leave the node, and it is not encrypted."
+      - id: b
+        text: "Traffic between Pods on different nodes"
+      - id: c
+        text: "Only HTTP traffic that uses a Gateway"
+        why: "WireGuard works for IP packets and knows nothing about HTTP."
+      - id: d
+        text: "Traffic from the users on the internet to the cluster"
+        why: "For this you need TLS on the Gateway or Ingress."
+    answer: [b]
+    explanation: "Each Cilium agent makes a key pair for its node. Packets to Pods on other nodes go through the interface `cilium_wg0`. The application needs no change and no certificate. Traffic of the nodes themselves needs the option `nodeEncryption`."
+    docs:
+      - https://docs.cilium.io/en/stable/security/network/encryption-wireguard/
+    glossary: [net-wireguard]
+
+  - id: ckne-sec-007
+    difficulty: 3
+    type: single
+    question: "A security team asks for BOTH: encrypted Pod traffic, and proof of the identity of the workload for each connection. WireGuard is already on. Why is it not enough?"
+    options:
+      - id: a
+        text: "WireGuard can only encrypt UDP packets of the applications"
+        why: "It encrypts all IP packets and sends them inside UDP."
+      - id: b
+        text: "WireGuard needs a certificate for every Pod of the cluster"
+        why: "WireGuard has one key pair for each node, and no certificates."
+      - id: c
+        text: "WireGuard keys belong to the nodes, and not to the workloads"
+      - id: d
+        text: "WireGuard works only when the Pods run on the same node"
+        why: "It is used for traffic between different nodes."
+    answer: [c]
+    explanation: "WireGuard proves which NODE sent the packet. Mutual TLS gives each workload its own certificate, normally with a SPIFFE identity from its ServiceAccount. Then an authorization policy can use this identity."
+    docs:
+      - https://docs.cilium.io/en/stable/security/network/encryption/
+      - https://istio.io/latest/docs/concepts/security/
+    glossary: [net-wireguard, mtls, spiffe]
+
+  - id: ckne-sec-008
+    difficulty: 2
+    type: single
+    question: "A Gateway has a listener with protocol HTTPS and tls.mode Terminate. Where is the TLS certificate?"
+    options:
+      - id: a
+        text: "In a ConfigMap with the name of the Gateway"
+        why: "Private keys must not be in a ConfigMap."
+      - id: b
+        text: "In every Pod of the application, as a volume"
+        why: "With `Terminate`, TLS ends at the Gateway, and the Pods can use plain HTTP."
+      - id: c
+        text: "In the HTTPRoute, in the field hostnames"
+        why: "An HTTPRoute has no certificate. `hostnames` selects requests."
+      - id: d
+        text: "In a Secret that certificateRefs of the listener names"
+    answer: [d]
+    explanation: "The Secret has the type `kubernetes.io/tls` with `tls.crt` and `tls.key`. If it is in another namespace, you need a ReferenceGrant. With the mode `Passthrough`, the Gateway does not decrypt, and the application has the certificate."
+    docs:
+      - https://gateway-api.sigs.k8s.io/guides/user-guides/tls/
+    glossary: [gateway-api, tls]
+
+  - id: ckne-sec-009
+    difficulty: 2
+    type: multiple
+    question: "cert-manager creates certificates for the Gateways. Which TWO things does it need? (Choose two.)"
+    options:
+      - id: a
+        text: "An annotation such as cert-manager.io/issuer on the Gateway"
+      - id: b
+        text: "A CronJob that copies the certificate into the Gateway"
+        why: "cert-manager renews certificates itself and writes them into the Secret."
+      - id: c
+        text: "A hostname in the HTTPS listener of the Gateway"
+      - id: d
+        text: "A ServiceAccount with the role cluster-admin for each team"
+        why: "The teams need no special rights. cert-manager has its own ServiceAccount."
+      - id: e
+        text: "A sidecar proxy in every Pod behind the Gateway"
+        why: "The certificate is used by the Gateway, so the Pods do not change."
+    answer: [a, c]
+    explanation: "cert-manager reads the annotation and creates a Certificate for the hostname of the listener. The result goes into the Secret from `certificateRefs`, and the renewal is automatic. The Gateway API support must be turned on in cert-manager."
+    docs:
+      - https://cert-manager.io/docs/usage/gateway/
+    glossary: [net-cert-manager, gateway-api]
+
+  - id: ckne-sec-010
+    difficulty: 2
+    type: single
+    question: "In Istio, what is the difference between PeerAuthentication and AuthorizationPolicy?"
+    options:
+      - id: a
+        text: "PeerAuthentication sets the mTLS mode; AuthorizationPolicy says who may do what"
+      - id: b
+        text: "PeerAuthentication is for users; AuthorizationPolicy is for certificates"
+        why: "RequestAuthentication checks the tokens (JWT) of users. istiod makes the certificates."
+      - id: c
+        text: "PeerAuthentication is for outgoing traffic; AuthorizationPolicy is for incoming traffic"
+        why: "Both work on the side of the server, for incoming traffic."
+      - id: d
+        text: "PeerAuthentication is for sidecars; AuthorizationPolicy is only for gateways"
+        why: "Both can be used for normal workloads, and AuthorizationPolicy also for gateways."
+    answer: [a]
+    explanation: "First comes authentication: the proxy checks the certificate of the client. Then comes authorization: the policy compares this identity, the method and the path with its rules. `STRICT` mode refuses connections without mTLS."
+    docs:
+      - https://istio.io/latest/docs/concepts/security/
+    glossary: [peerauthentication, authorizationpolicy]
+
+  - id: ckne-sec-011
+    difficulty: 3
+    type: single
+    question: "The traffic from the users to the Gateway uses HTTPS. The traffic from the Gateway to the Pods must ALSO use TLS, and the Gateway must check the certificate of the Pods. Which object of the Gateway API do you use?"
+    options:
+      - id: a
+        text: "TLSRoute"
+        why: "It routes TLS connections by SNI name. It does not configure the validation of a backend."
+      - id: b
+        text: "BackendTLSPolicy"
+      - id: c
+        text: "ReferenceGrant"
+        why: "It allows references between namespaces."
+      - id: d
+        text: "GatewayClass"
+        why: "It names the controller that manages the Gateways."
+    answer: [b]
+    explanation: "A BackendTLSPolicy targets a Service. It gives the CA certificate and the hostname that the Gateway must check. So the traffic is encrypted again after the Gateway (re-encryption)."
+    docs:
+      - https://gateway-api.sigs.k8s.io/reference/api-types/policy/backendtlspolicy/
+    glossary: [gateway-api, tls]

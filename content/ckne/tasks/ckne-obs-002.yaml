@@ -1,0 +1,69 @@
+id: ckne-obs-002
+title: Network metrics with Pod names
+domain: observability
+difficulty: 3
+minutes: 12
+environment: ckne
+setup: |
+  lab-net web meter hub 1
+  kubectl apply -n meter -f - <<'YAML'
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: { name: hub-closed }
+  spec:
+    podSelector: { matchLabels: { app: hub } }
+    policyTypes: [Ingress]
+    ingress: [{ from: [{ podSelector: { matchLabels: { access: hub } } }] }]
+  YAML
+  for x in sensor-a:15 sensor-b:1 sensor-c:20; do
+    kubectl -n meter run "${x%:*}" --image=curlimages/curl:8.16.0 --command -- \
+      sh -c "while true; do curl -s --max-time 1 -o /dev/null http://hub; sleep ${x#*:}; done"
+  done
+  lab-net wait meter
+task: |
+  The dashboards show many dropped packets, but not **which Pod** causes them. Hubble writes metrics in
+  Prometheus format on port **9965** of every node, for example `curl http://node01:9965/metrics`.
+
+  1. Change the Helm release `cilium` (namespace `kube-system`, chart `/opt/charts/cilium.tgz`, keep the other
+     values): the Hubble metric `drop` must have the labels `source` and `destination` with the **Pod name**
+     (`sourceContext=pod`, `destinationContext=pod`). Keep the metrics `dns`, `tcp`, `flow`, `icmp` and
+     `http`.
+  2. Make sure that the agents use the new configuration.
+  3. In the namespace `meter`, one Pod causes most of the drops. Find it in the metric
+     `hubble_drop_total` and write its name to `/root/noisy-pod.txt`.
+checks:
+  - name: hubble_drop_total shows Pod names
+    run: |
+      m=$(for n in controlplane node01; do curl -s --max-time 5 "http://$n:9965/metrics"; done)
+      echo "$m" | grep '^hubble_drop_total' | grep 'source="meter/sensor-b"' | grep 'destination="meter/hub-'
+  - name: The other Hubble metrics are still on
+    run: |
+      v=$(helm get values cilium -n kube-system -o json | jq -c '.hubble.metrics.enabled')
+      for m in dns tcp flow icmp http; do echo "$v" | jq -e --arg m $m 'any(.[]; split(":")[0] == $m)' >/dev/null || exit 1; done
+      echo "$v" | jq -e 'any(.[]; startswith("drop:") and contains("sourceContext=pod") and contains("destinationContext=pod"))'
+  - name: noisy-pod.txt has the right name
+    run: '[ "$(tr -d "[:space:]" < /root/noisy-pod.txt)" = sensor-b ]'
+solution: |
+  curl -s http://node01:9965/metrics | grep '^hubble_drop_total'       # only protocol and reason
+  helm get values cilium -n kube-system | grep -A10 hubble
+
+  cat > /tmp/metrics.yaml <<'YAML'
+  hubble:
+    metrics:
+      enabled:
+        - dns
+        - drop:sourceContext=pod;destinationContext=pod
+        - tcp
+        - flow
+        - icmp
+        - http
+  YAML
+  helm upgrade cilium /opt/charts/cilium.tgz -n kube-system --reuse-values -f /tmp/metrics.yaml
+  kubectl -n kube-system rollout restart ds/cilium
+  kubectl -n kube-system rollout status ds/cilium
+  sleep 30                                                              # wait for new drops
+  for n in controlplane node01; do curl -s http://$n:9965/metrics; done | grep '^hubble_drop_total' | grep meter/ | sort -k2 -rn
+  echo sensor-b > /root/noisy-pod.txt
+  # Pod names make many time series (high cardinality): use them only for the metrics that need them.
+docs:
+  - https://docs.cilium.io/en/stable/observability/metrics/

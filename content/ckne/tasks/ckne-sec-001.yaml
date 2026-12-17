@@ -1,0 +1,102 @@
+id: ckne-sec-001
+title: Close a namespace and open only what it needs
+domain: security
+difficulty: 2
+minutes: 10
+environment: ckne
+setup: |
+  lab-net web vault-zone api
+  lab-net web vault-zone db
+  lab-net client front-zone frontend
+  lab-net client front-zone intruder
+  lab-net wait vault-zone; lab-net wait front-zone
+task: |
+  In the namespace `vault-zone` run the Deployments `api` and `db` (port 8080 of the Pods, label
+  `app: <name>`). Write standard Kubernetes **NetworkPolicy** objects in `vault-zone`:
+
+  1. `default-deny`: no incoming and no outgoing traffic for any Pod of the namespace.
+  2. `allow-dns`: every Pod of the namespace may ask the cluster DNS (Pods with the label
+     `k8s-app: kube-dns` in `kube-system`, port 53, UDP and TCP).
+  3. `api-in`: only the Pods with the label `app: frontend` in the namespace `front-zone` may
+     connect to the `api` Pods on port 8080.
+  4. `api-to-db` (outgoing, for `api`) and `db-from-api` (incoming, for `db`): `api` may connect to
+     `db` on port 8080.
+
+  Test: `lab-net curl front-zone frontend http://api.vault-zone/hostname`
+checks:
+  - name: default-deny selects all Pods, for both directions
+    run: |
+      kubectl -n vault-zone get netpol default-deny -o json | jq -e '
+        (.spec.podSelector | (.matchLabels // {}) == {} and (.matchExpressions // []) == []) and (.spec.policyTypes | sort) == ["Egress", "Ingress"]
+        and (.spec.ingress // []) == [] and (.spec.egress // []) == []'
+  - name: intruder cannot reach api, and frontend cannot reach db
+    run: |
+      lab-net curl front-zone frontend http://api.vault-zone/hostname | grep '^api-' &&
+      ! lab-net curl front-zone intruder --max-time 3 http://api.vault-zone/hostname &&
+      ! lab-net curl front-zone frontend --max-time 3 http://db.vault-zone/hostname
+  - name: api reaches db by name, and db cannot reach api
+    run: |
+      kubectl -n vault-zone exec deploy/api -- curl -s --max-time 5 http://db.vault-zone/hostname | grep '^db-' &&
+      ! kubectl -n vault-zone exec deploy/db -- curl -s --max-time 3 http://api.vault-zone/hostname
+  - name: api has no other way out (the host outside the cluster)
+    run: |
+      r=$(getent hosts router | awk '{print $1}')
+      kubectl -n vault-zone get deploy api && ! kubectl -n vault-zone exec deploy/api -- curl -s --max-time 3 "http://$r"
+solution: |
+  cat <<'YAML' | kubectl apply -n vault-zone -f -
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: { name: default-deny }
+  spec:
+    podSelector: {}
+    policyTypes: [Ingress, Egress]
+  ---
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: { name: allow-dns }
+  spec:
+    podSelector: {}
+    policyTypes: [Egress]
+    egress:
+      - to:
+          - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+            podSelector: { matchLabels: { k8s-app: kube-dns } }
+        ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+  ---
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: { name: api-in }
+  spec:
+    podSelector: { matchLabels: { app: api } }
+    policyTypes: [Ingress]
+    ingress:
+      - from:
+          - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: front-zone } }
+            podSelector: { matchLabels: { app: frontend } }
+        ports: [{ port: 8080 }]
+  ---
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: { name: api-to-db }
+  spec:
+    podSelector: { matchLabels: { app: api } }
+    policyTypes: [Egress]
+    egress:
+      - to: [{ podSelector: { matchLabels: { app: db } } }]
+        ports: [{ port: 8080 }]
+  ---
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: { name: db-from-api }
+  spec:
+    podSelector: { matchLabels: { app: db } }
+    policyTypes: [Ingress]
+    ingress:
+      - from: [{ podSelector: { matchLabels: { app: api } } }]
+        ports: [{ port: 8080 }]
+  YAML
+  # namespaceSelector and podSelector in ONE item of the list = both must match (AND).
+  # Two items of the list ("- namespaceSelector" and "- podSelector") = one of them is enough (OR).
+  # The port is the port of the Pod (8080), not the port of the Service (80).
+docs:
+  - https://kubernetes.io/docs/concepts/services-networking/network-policies/

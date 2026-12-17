@@ -1,0 +1,55 @@
+id: ckne-svc-003
+title: A Service name for a server outside the cluster
+domain: services-dns
+difficulty: 2
+minutes: 7
+environment: ckne
+setup: |
+  lab-net client billing probe
+  lab-net wait billing
+  mkdir -p /root/billing
+  getent hosts router | awk '{print $1}' > /root/billing/server-ip.txt
+task: |
+  The old invoice server runs outside the cluster. Its IP address is in
+  `/root/billing/server-ip.txt` and it listens on port 80. Programs in the cluster must use the name
+  `invoices.billing` and port **8080**, so the server can move later without a change in the programs.
+
+  In the namespace `billing`:
+
+  1. Create the Service `invoices` (ClusterIP) **without a selector**, with the port `http` 8080.
+  2. Create the EndpointSlice `invoices-1` for it, with the address of the invoice server and port 80.
+
+  Test: `lab-net curl billing probe http://invoices.billing:8080`
+checks:
+  - name: Service invoices has no selector and uses port 8080
+    run: |
+      kubectl -n billing get svc invoices -o json | jq -e '(.spec.selector // {}) == {} and .spec.ports[0].port == 8080 and .spec.type == "ClusterIP" and .spec.clusterIP != "None"'
+  - name: EndpointSlice invoices-1 belongs to the Service and has the server address
+    run: |
+      kubectl -n billing get endpointslice invoices-1 -o json | jq -e --arg ip "$(cat /root/billing/server-ip.txt)" '
+        .metadata.labels["kubernetes.io/service-name"] == "invoices" and [.endpoints[].addresses[]] == [$ip] and .ports[0].port == 80'
+  - name: A Pod gets an answer from the server by the Service name
+    run: lab-net curl billing probe http://invoices.billing:8080 | grep '^client='
+solution: |
+  cat <<YAML | kubectl apply -n billing -f -
+  apiVersion: v1
+  kind: Service
+  metadata: { name: invoices }
+  spec:
+    ports: [{ name: http, port: 8080, targetPort: 80 }]
+  ---
+  apiVersion: discovery.k8s.io/v1
+  kind: EndpointSlice
+  metadata:
+    name: invoices-1
+    labels: { kubernetes.io/service-name: invoices }
+  addressType: IPv4
+  ports: [{ name: http, port: 80, protocol: TCP }]
+  endpoints:
+    - addresses: ["$(cat /root/billing/server-ip.txt)"]
+  YAML
+  lab-net curl billing probe http://invoices.billing:8080
+  # The label kubernetes.io/service-name connects the slice to the Service, and the port NAMES must be equal.
+docs:
+  - https://kubernetes.io/docs/concepts/services-networking/service/#services-without-selectors
+  - https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/

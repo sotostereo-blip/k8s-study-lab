@@ -116,7 +116,8 @@ sh scripts/build_labs.sh single-node linux   # or only some (names: ls labs/envs
 | `kubeadm` | CKA (etcd, kubeadm upgrade and join) |
 | `secure-node`, `cks-node` | CKS |
 | `argocd` | CAPA (needs 6 GB of Docker memory) |
-| `istio` | Istio ICA |
+| `istio` | Istio ICA (and 2 CKNE tasks) |
+| `ckne`, `ckne-bare`, `ckne-mesh` | CKNE (Cilium; the node image is about 3 GB) |
 | `linux` | LFCS |
 | `docker` | Docker DCA |
 | `gitea` | GitHub Actions GH-200 |

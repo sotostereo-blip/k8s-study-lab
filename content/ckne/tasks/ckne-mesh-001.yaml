@@ -1,0 +1,67 @@
+id: ckne-mesh-001
+title: One Service in two clusters
+domain: traffic
+difficulty: 3
+minutes: 15
+environment: ckne-mesh
+mock_exam: false   # another environment than the mock exam
+setup: |
+  KCTX=east lab-net client shop probe
+  KCTX=west lab-net web shop catalog 2
+  KCTX=east lab-net wait shop
+  KCTX=west lab-net wait shop
+task: |
+  There are two clusters, `east` and `west` (`kubectl --context east`, `kubectl --context west`). Cilium runs
+  in both, with the same CA, different cluster names and IDs, and different Pod networks. The Service
+  `catalog` (namespace `shop`) and its Pods exist only in `west`. The client Pod `probe` is in `east`.
+
+  1. Enable **Cluster Mesh** in both clusters (Service type `NodePort`) and connect them.
+  2. Make `catalog` a **global** Service: the Pod `probe` in `east` must reach the Pods in `west` with the
+     name `catalog.shop`. A Service with the same name must exist in both clusters.
+
+  Test: `KCTX=east lab-net curl shop probe http://catalog.shop/hostname`
+checks:
+  - name: Cluster Mesh is connected (the agent of east sees west as ready)
+    run: |
+      s=$(kubectl --context east -n kube-system exec ds/cilium -c cilium-agent -- cilium-dbg status --all-clusters)
+      echo "$s" | grep 'west: ready'
+  - name: Service catalog is global in both clusters
+    run: |
+      for c in east west; do
+        [ "$(kubectl --context $c -n shop get svc catalog -o jsonpath='{.metadata.annotations.service\.cilium\.io/global}')" = true ] || exit 1
+      done
+  - name: The Pod probe in east reaches the Pods in west by the Service name
+    run: KCTX=east lab-net curl shop probe http://catalog.shop/hostname | grep '^catalog-'
+  - name: The Pods of catalog run only in west
+    run: |
+      [ "$(kubectl --context east -n shop get pod -l app=catalog --no-headers 2>/dev/null | wc -l)" = 0 ] &&
+      [ "$(kubectl --context west -n shop get pod -l app=catalog --no-headers | grep -c Running)" -ge 1 ]
+    guard: true
+solution: |
+  cilium clustermesh enable --context east --service-type NodePort
+  cilium clustermesh enable --context west --service-type NodePort
+  cilium clustermesh status --context east --wait
+  cilium clustermesh status --context west --wait
+  cilium clustermesh connect --context east --destination-context west     # makes the connection in both directions
+  cilium clustermesh status --context east --wait
+
+  # the same Service (name and namespace) in both clusters, with the annotation global
+  kubectl --context west -n shop annotate service catalog service.cilium.io/global="true"
+  cat <<'YAML' | kubectl --context east apply -f -
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: catalog
+    namespace: shop
+    annotations: { service.cilium.io/global: "true" }
+  spec:
+    selector: { app: catalog }
+    ports: [{ name: http, port: 80, targetPort: 8080 }]
+  YAML
+  sleep 10                                  # the clusters need some seconds to exchange the endpoints
+  KCTX=east lab-net curl shop probe http://catalog.shop/hostname
+  # The Service in east has no local Pods; the agents of east also load the endpoints of west.
+  # service.cilium.io/affinity: local would prefer the Pods of the same cluster when they exist.
+docs:
+  - https://docs.cilium.io/en/stable/network/clustermesh/clustermesh/
+  - https://docs.cilium.io/en/stable/network/clustermesh/services/

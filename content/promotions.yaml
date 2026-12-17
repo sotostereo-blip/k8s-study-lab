@@ -30,6 +30,23 @@ promotions:
       - You have 12 months to schedule the exam after you buy it, so you can buy now and take the exam later.
       - Every Cyber Week purchase also gets a USD 100 voucher by email before December 31, 2026, to use from January 1 to October 31, 2027.
     checked: "2026-11-28"
+  - id: lf-december-2026
+    title: Linux Foundation year-end sale 2026
+    provider: Linux Foundation
+    certs: [kcna, kcsa, cka, ckad, cks, ckne, ica, capa, pca, lfcs]
+    offer: >-
+      40% off "sitewide" with code GLIDE26 (not confirmed for single exams), until December 18, 2026. The
+      official page does not list the exams: put the code in the cart and check the price before you pay.
+    code: GLIDE26
+    starts: "2026-12-15"
+    ends: "2026-12-18"
+    official: true
+    url: https://training.linuxfoundation.org/december-2026-promo/
+    notes:
+      - We did not confirm that the code works for a single exam. The terms say that it is only for products "identified in this offer".
+      - The sale ends on December 18, 2026 at 23:59 UTC. New purchases only.
+      - You have 12 months to schedule the exam after you buy it.
+    checked: "2026-12-16"
   - id: aws-next-exam-50
     title: AWS 50% voucher for your next exam
     provider: Amazon Web Services

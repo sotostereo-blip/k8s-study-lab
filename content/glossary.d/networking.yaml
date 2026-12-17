@@ -1,0 +1,129 @@
+# Kubernetes networking glossary (CKNE). Istio terms are in istio.yaml; iptables, default-deny, TLS in security.yaml;
+# gateway-api, httproute, mtls in glossary.yaml; ipam and macvlan in docker.yaml; CNI, CoreDNS, kube-proxy,
+# EndpointSlice and NetworkPolicy already have a term.
+terms:
+- id: net-cilium
+  term: "Cilium"
+  match: ["Cilium"]
+  definition: "A CNI plugin that uses eBPF for the Pod network, Services, network policies, encryption and observability."
+  es: "Plugin CNI basado en eBPF: red de Pods, Services, políticas, cifrado y observabilidad."
+- id: net-hubble
+  term: "Hubble"
+  match: ["Hubble"]
+  definition: "The observability part of Cilium. It shows network flows and gives network metrics."
+  es: "Parte de observabilidad de Cilium: muestra flujos de red y métricas."
+- id: net-ebpf
+  term: "eBPF"
+  match: ["eBPF"]
+  definition: "A Linux technology that runs small, safe programs inside the kernel, for example to handle network packets."
+  es: "Tecnología de Linux que ejecuta programas pequeños y seguros dentro del kernel."
+- id: net-pod-cidr
+  term: "Pod CIDR"
+  match: ["Pod CIDR", "Pod CIDRs"]
+  definition: "The range of IP addresses for Pods. Each node normally gets its own part of the range."
+  es: "Rango de direcciones IP de los Pods; cada nodo suele recibir una parte."
+- id: net-vxlan
+  term: "VXLAN"
+  match: ["VXLAN"]
+  definition: "A tunnel: the nodes put Pod packets inside UDP packets, so the network between the nodes does not need to know the Pod addresses."
+  es: "Túnel que mete los paquetes de los Pods dentro de paquetes UDP entre nodos."
+- id: net-mtu
+  term: "MTU"
+  match: ["MTU"]
+  definition: "Maximum Transmission Unit: the size of the largest packet that a network interface can send."
+  es: "Tamaño máximo de paquete que puede enviar una interfaz de red."
+- id: net-tcpdump
+  term: "tcpdump"
+  match: ["tcpdump"]
+  definition: "A Linux command that shows the packets on a network interface."
+  es: "Comando de Linux que muestra los paquetes de una interfaz de red."
+- id: net-multus
+  term: "Multus"
+  match: ["Multus"]
+  definition: "A CNI plugin that calls other CNI plugins, so a Pod can have more than one network interface."
+  es: "Plugin CNI que llama a otros plugins para dar varias interfaces de red a un Pod."
+- id: net-nad
+  term: "NetworkAttachmentDefinition"
+  match: ["NetworkAttachmentDefinition", "NetworkAttachmentDefinitions"]
+  definition: "An object with the CNI configuration of an extra network. Multus uses it."
+  es: "Objeto con la configuración CNI de una red adicional; lo usa Multus."
+- id: net-external-traffic-policy
+  term: "externalTrafficPolicy"
+  match: ["externalTrafficPolicy"]
+  definition: "A Service field. Local keeps the client IP and uses only Pods of the same node; Cluster uses all Pods."
+  es: "Campo del Service: Local conserva la IP del cliente; Cluster usa todos los Pods."
+- id: net-corefile
+  term: "Corefile"
+  match: ["Corefile"]
+  definition: "The configuration file of CoreDNS. It has one server block for each DNS zone."
+  es: "Archivo de configuración de CoreDNS, con un bloque por zona DNS."
+- id: net-ndots
+  term: "ndots"
+  match: ["ndots"]
+  definition: "A DNS setting: a name with fewer dots than this number is first tried with the search domains."
+  es: "Ajuste DNS: los nombres con menos puntos prueban primero los dominios de búsqueda."
+- id: net-referencegrant
+  term: "ReferenceGrant"
+  match: ["ReferenceGrant", "ReferenceGrants"]
+  definition: "A Gateway API object that allows a reference from another namespace, for example from a route to a Service."
+  es: "Objeto de Gateway API que permite referencias desde otro namespace."
+- id: net-inference-extension
+  term: "Gateway API Inference Extension"
+  match: ["Inference Extension"]
+  definition: "Additions to the Gateway API for AI model servers. The gateway chooses a server by its load and cache."
+  es: "Ampliación de Gateway API para servidores de modelos de IA."
+- id: net-inferencepool
+  term: "InferencePool"
+  match: ["InferencePool", "InferencePools"]
+  definition: "A group of model server Pods that a route can use as its backend."
+  es: "Grupo de Pods con servidores de modelos que una ruta usa como destino."
+- id: net-bgp
+  term: "BGP"
+  match: ["BGP"]
+  definition: "Border Gateway Protocol: routers use it to tell each other which networks they can reach."
+  es: "Protocolo con el que los routers se comunican qué redes pueden alcanzar."
+- id: net-asn
+  term: "AS number"
+  match: ["AS number", "ASN"]
+  definition: "The number of an autonomous system: a network with one owner in BGP."
+  es: "Número de un sistema autónomo: una red con un solo dueño en BGP."
+- id: net-l2-announcement
+  term: "L2 announcement"
+  match: ["L2 announcements", "L2 announcement"]
+  definition: "One node answers ARP requests for a Service address, so clients of the same local network can reach it."
+  es: "Un nodo responde por ARP a la IP de un Service dentro de la red local."
+- id: net-cluster-mesh
+  term: "Cluster Mesh"
+  match: ["Cluster Mesh"]
+  definition: "A Cilium feature that connects several clusters, with shared Services and policies."
+  es: "Función de Cilium que conecta varios clústeres y comparte Services."
+- id: net-mcs
+  term: "Multi-Cluster Services API"
+  match: ["MCS API", "ServiceExport", "ServiceImport"]
+  definition: "A Kubernetes API to share Services between clusters, with the objects ServiceExport and ServiceImport."
+  es: "API de Kubernetes para compartir Services entre clústeres."
+- id: net-cilium-network-policy
+  term: "CiliumNetworkPolicy"
+  match: ["CiliumNetworkPolicy"]
+  definition: "A network policy of Cilium. It can also look at HTTP requests and DNS names."
+  es: "Política de red de Cilium; también entiende HTTP y nombres DNS."
+- id: net-wireguard
+  term: "WireGuard"
+  match: ["WireGuard"]
+  definition: "A fast and simple technology for encrypted tunnels between machines."
+  es: "Tecnología rápida y simple de túneles cifrados entre máquinas."
+- id: net-cert-manager
+  term: "cert-manager"
+  match: ["cert-manager"]
+  definition: "A Kubernetes program that creates and renews TLS certificates."
+  es: "Programa de Kubernetes que crea y renueva certificados TLS."
+- id: net-tracing
+  term: "Distributed tracing"
+  match: ["distributed tracing"]
+  definition: "A way to follow one request through all the services that it uses, with the time of each step."
+  es: "Seguimiento de una petición por todos los servicios, con el tiempo de cada paso."
+- id: net-jaeger
+  term: "Jaeger"
+  match: ["Jaeger"]
+  definition: "A program that saves traces and shows them."
+  es: "Programa que guarda y muestra trazas."
