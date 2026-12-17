@@ -1,0 +1,381 @@
+domain: resilient
+questions:
+  - id: dop-res-001
+    difficulty: 2
+    type: single
+    question: "A company uses an Amazon Aurora global database with a primary cluster in eu-west-1 and a secondary cluster in eu-central-1. Every three months, the company must move production to the other Region to prove that its disaster recovery plan works. Both Regions are healthy during the test. No data can be lost, and replication must continue after the move. What should the DevOps engineer do?"
+    options:
+      - id: a
+        text: "Start a global database failover to the secondary cluster and allow data loss"
+        why: "A failover is for an unplanned outage. Data that is not yet replicated can be lost, so the RPO is usually more than zero."
+      - id: b
+        text: "Start a global database switchover to the secondary cluster"
+      - id: c
+        text: "Remove the secondary cluster from the global database and promote it"
+        why: "The removed cluster becomes a separate database and replication stops. The team must build the global database again, and late changes can be lost."
+      - id: d
+        text: "Start a failover inside the primary cluster to one of its Aurora Replicas"
+        why: "This changes the writer inside the same Region. It tests an instance or AZ failure, not a move to another Region."
+    answer: [b]
+    explanation: |
+      A switchover is for planned operations when all clusters are healthy.
+      Aurora first synchronizes the secondary cluster with the primary, so the RPO is zero.
+      Then the Regions change roles and the global database keeps its replication.
+      Use a failover only when the primary Region has an unplanned outage.
+    docs:
+      - https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-disaster-recovery.html
+    glossary: [aws-aurora, aws-rpo, aws-region]
+
+  - id: dop-res-002
+    difficulty: 2
+    type: single
+    question: "An Application Load Balancer sends traffic to instances in three Availability Zones. Users see errors that come from only one AZ, but the targets there still pass their health checks. Zonal shift is enabled on the load balancer, and two AZs can carry the full load. The team must move traffic away from the bad AZ quickly, and the change must end by itself later. What should the team do?"
+    options:
+      - id: a
+        text: "Remove the subnet of the bad AZ from the load balancer and the Auto Scaling group"
+        why: "This can move the traffic, but it changes the infrastructure configuration. Nothing puts the subnet back automatically."
+      - id: b
+        text: "Reduce the deregistration delay of the target group to zero seconds"
+        why: "This delay controls how long a target that is being removed can finish its requests. The targets are healthy, so none of them is removed."
+      - id: c
+        text: "Create a Route 53 failover record that points to a load balancer in a second Region"
+        why: "This moves all traffic to another Region that must already exist. The problem is in one AZ, and the other two AZs work well."
+      - id: d
+        text: "Start a zonal shift for the load balancer with an expiration time"
+    answer: [d]
+    explanation: |
+      A zonal shift moves traffic for a supported resource away from one Availability Zone.
+      It helps when an AZ has a partial failure that health checks do not detect.
+      It is temporary: you set an expiration of up to 72 hours, and you can extend or cancel it.
+      The other AZs must have enough capacity before you start.
+    docs:
+      - https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.html
+      - https://docs.aws.amazon.com/elasticloadbalancing/latest/application/zonal-shift.html
+    glossary: [aws-alb, aws-az]
+
+  - id: dop-res-003
+    difficulty: 3
+    type: single
+    question: "A payment service stores account balances in Amazon DynamoDB. It writes one item at a time. The service must survive the loss of a Region with an RPO of zero for confirmed writes. A read in any active Region must be able to return the latest confirmed value. Higher write latency is acceptable. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "A global table with multi-Region strong consistency (MRSC)"
+      - id: b
+        text: "A global table with multi-Region eventual consistency (MREC)"
+        why: "MREC replicates changes after the write is confirmed. Recent writes can be lost in a Region failure, and other Regions can return old data."
+      - id: c
+        text: "A table in one Region with a DAX cluster in each other Region"
+        why: "DAX is a cache for a table in the same Region. It does not replicate the table, so a Region failure stops the service."
+      - id: d
+        text: "A table with point-in-time recovery and backup copies in a second Region"
+        why: "Backup copies have an RPO of minutes or hours, and the table must be restored. There is also no active table in the second Region."
+    answer: [a]
+    explanation: |
+      With MRSC, DynamoDB replicates each write to at least one other Region before it returns success.
+      This gives an RPO of zero for confirmed writes.
+      Strongly consistent reads on any replica return the latest version of the item.
+      MRSC needs three Regions: three replicas, or two replicas and a witness. It also adds latency.
+    docs:
+      - https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/global-tables-mrsc.html
+      - https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html
+    glossary: [aws-dynamodb, aws-rpo, aws-region]
+
+  - id: dop-res-004
+    difficulty: 2
+    type: single
+    question: "An Auto Scaling group of workers reads jobs from an Amazon SQS queue. The workers wait for an external API most of the time, so CPU stays near 15%. The group scales on CPU and does not grow when thousands of jobs wait. Each job must start within 10 minutes. The group must grow in proportion to the work that waits. Which scaling policy should the DevOps engineer use?"
+    options:
+      - id: a
+        text: "Target tracking on average CPU utilization, with a lower target of 10%"
+        why: "CPU does not show how many jobs wait. A low target keeps extra instances but still does not follow the queue."
+      - id: b
+        text: "Target tracking on the total number of visible messages in the queue"
+        why: "The total does not include how many workers exist. The group can add more instances than needed while the queue becomes empty."
+      - id: c
+        text: "Target tracking on the queue backlog per instance"
+      - id: d
+        text: "Scheduled scaling that adds instances at the start of each hour"
+        why: "Scheduled scaling works for known time patterns. It does not react to the real number of jobs in the queue."
+    answer: [c]
+    explanation: |
+      Backlog per instance is the number of visible messages divided by the number of instances in service.
+      The target is the accepted delay divided by the average time to process one message.
+      With this metric, the group grows and shrinks in proportion to the work.
+      You can calculate it with CloudWatch metric math in the target tracking policy.
+    docs:
+      - https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html
+    glossary: [aws-auto-scaling, aws-sqs, aws-cloudwatch]
+
+  - id: dop-res-005
+    difficulty: 3
+    type: single
+    question: "An Amazon ECS service runs with the `EC2` launch type. The cluster has an Auto Scaling group capacity provider with managed scaling turned on, and the group is far below its maximum size. When the service scales out, new tasks cannot be placed because the instances are full, but no instances are added. What should the DevOps engineer do?"
+    options:
+      - id: a
+        text: "Turn on managed termination protection for the capacity provider"
+        why: "This protects instances with running tasks when the group scales in. It does not help the group to scale out."
+      - id: b
+        text: "Update the service to use a capacity provider strategy instead of the launch type"
+      - id: c
+        text: "Increase the maximum number of tasks in the service auto scaling policy"
+        why: "This allows more tasks in the service. The current tasks already have no place to run, so more tasks would wait."
+      - id: d
+        text: "Change the task placement strategy of the service from spread to binpack"
+        why: "Binpack uses the existing instances more efficiently. The instances are full, and this setting does not add new ones."
+    answer: [b]
+    explanation: |
+      Managed scaling looks only at tasks that use the capacity provider.
+      ECS ignores tasks without a capacity provider strategy, so they do not cause a scale-out.
+      A service that sets a launch type cannot also have a capacity provider strategy.
+      After the change, waiting tasks raise the CapacityProviderReservation metric and the group adds instances.
+    docs:
+      - https://docs.aws.amazon.com/AmazonECS/latest/developerguide/managed-scaling-behavior.html
+      - https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cluster-auto-scaling.html
+    glossary: [aws-ecs, aws-auto-scaling]
+
+  - id: dop-res-006
+    difficulty: 3
+    type: single
+    question: "One AWS Lambda function processes messages from two Amazon SQS queues: `orders` and `reports`. The function has a reserved concurrency of 100. When many reports arrive, they use all of the concurrency and orders wait for a long time. Reports can wait. Which change protects the orders with the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Set a maximum concurrency of 20 on the event source mapping of the `reports` queue"
+      - id: b
+        text: "Increase the reserved concurrency of the Lambda function from 100 to 200"
+        why: "Both queues share the reserved concurrency of the function. A larger number of reports can use the new capacity too."
+      - id: c
+        text: "Configure provisioned concurrency of 20 on an alias of the Lambda function"
+        why: "Provisioned concurrency keeps environments ready to reduce cold starts. It does not share the capacity between the two queues."
+      - id: d
+        text: "Increase the visibility timeout of the `reports` queue to 12 hours"
+        why: "The visibility timeout hides a message after it is received. It does not limit how many reports Lambda processes at the same time."
+    answer: [a]
+    explanation: |
+      Maximum concurrency is a setting of each SQS event source mapping.
+      It limits how many function instances that queue can use at the same time, from 2 to 1,000.
+      With a limit of 20 for reports, at least 80 of the 100 reserved instances are free for orders.
+      Reserved concurrency is different: it applies to the whole function.
+    docs:
+      - https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html
+      - https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html
+    glossary: [aws-lambda, aws-sqs]
+
+  - id: dop-res-007
+    difficulty: 3
+    type: single
+    question: "A Lambda function reads an Amazon Kinesis data stream with standard iterators and no other consumers. It receives full batches and handles the records of a batch one by one, with a slow call for each record. The `IteratorAge` metric grows during the day. The order of records for each partition key must not change, and the team does not want to add shards. What should the team do?"
+    options:
+      - id: a
+        text: "Register the function as an enhanced fan-out consumer of the stream"
+        why: "Enhanced fan-out gives a consumer its own read throughput. Reading is not the problem here; the slow processing of each batch is."
+      - id: b
+        text: "Increase the retention period of the stream from 24 hours to 7 days"
+        why: "Longer retention keeps old records available for more time. The function still falls behind, so the iterator age continues to grow."
+      - id: c
+        text: "Configure reserved concurrency on the function above the number of shards"
+        why: "By default, Lambda processes one batch per shard at a time. Extra reserved concurrency is not used by the stream."
+      - id: d
+        text: "Increase the `ParallelizationFactor` of the event source mapping"
+    answer: [d]
+    explanation: |
+      By default, Lambda processes one batch at a time from each shard.
+      ParallelizationFactor allows from 1 to 10 concurrent batches per shard.
+      Lambda still keeps the order of records for each partition key.
+      This raises the processing speed when the iterator age is high, without more shards.
+    docs:
+      - https://docs.aws.amazon.com/lambda/latest/dg/with-kinesis.html
+      - https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-parameters.html
+    glossary: [aws-lambda, aws-kinesis]
+
+  - id: dop-res-008
+    difficulty: 3
+    type: multiple
+    question: "A company uses AWS Backup for Amazon EBS volumes that are encrypted with a customer managed key. The company fears that an attacker could take control of the production account and delete the backups. A copy must survive this attack, and nobody, not even a root user, can delete the copy early. Which combination of steps meets these requirements? (Choose two.)"
+    options:
+      - id: a
+        text: "Copy the backups to a vault in another account, encrypted with a customer managed key"
+      - id: b
+        text: "Copy the backups to a vault in another account of the organization, encrypted with the `aws/backup` key"
+        why: "AWS managed keys cannot be shared between accounts. For EBS, a cross-account copy to a vault with this key fails."
+      - id: c
+        text: "Apply AWS Backup Vault Lock in compliance mode to the destination vault"
+      - id: d
+        text: "Apply AWS Backup Vault Lock in governance mode to the destination vault"
+        why: "In governance mode, users with enough IAM permissions can remove the lock. The copies could then be deleted early."
+      - id: e
+        text: "Copy the backups to a vault in a second Region of the production account"
+        why: "This protects against a Region failure. An attacker who controls the account can reach its vaults in every Region."
+    answer: [a, c]
+    explanation: |
+      A copy in another account is outside the reach of an attacker in the production account.
+      Resources such as EBS volumes need a customer managed key on the destination vault for a cross-account copy.
+      Vault Lock in compliance mode cannot be removed by anyone after its grace time ends.
+      Until the retention period ends, nobody can delete the backups, including the root user.
+    docs:
+      - https://docs.aws.amazon.com/aws-backup/latest/devguide/create-cross-account-backup.html
+      - https://docs.aws.amazon.com/aws-backup/latest/devguide/vault-lock.html
+    glossary: [aws-backup, aws-kms-key, aws-ebs]
+
+  - id: dop-res-009
+    difficulty: 2
+    type: single
+    question: "An auditor asks a company to prove every month that its Amazon RDS backups in AWS Backup can be restored and contain valid data. The company also needs the duration of each restore. The test databases must be removed after the check. Which solution meets these requirements with the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Create an AWS Backup Audit Manager framework and send its monthly report to the auditor"
+        why: "Audit Manager checks backup activity against controls, such as frequency and retention. It does not restore a backup or check the data in it."
+      - id: b
+        text: "Write a monthly runbook that engineers follow to restore, check and delete a database"
+        why: "This can prove the restore, but it is manual work every month. AWS Backup can do most of these steps."
+      - id: c
+        text: "Create a restore testing plan with a Lambda function for validation"
+      - id: d
+        text: "Create an EventBridge rule that records the `COMPLETED` state of each backup job"
+        why: "A completed job shows that the backup was created. It does not show that the backup can be restored or that the data is valid."
+    answer: [c]
+    explanation: |
+      Restore testing in AWS Backup runs restore jobs on a schedule and shows how long they take.
+      When a restore is complete, an EventBridge event can start a Lambda function that checks the data.
+      The function sends the validation result back to AWS Backup.
+      After the validation window, AWS Backup deletes the restored resources.
+    docs:
+      - https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing.html
+      - https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing-validation.html
+    glossary: [aws-backup, aws-rto, aws-lambda]
+
+  - id: dop-res-010
+    difficulty: 3
+    type: multiple
+    question: "An application reads and writes objects in an Amazon S3 bucket in us-east-1. If that Region has a problem, the operations team must send all reads and writes to a bucket in us-west-2 within minutes, with no change in the application endpoint. Objects written during the failover must be in us-east-1 when the team returns. Which combination of steps meets these requirements? (Choose two.)"
+    options:
+      - id: a
+        text: "Create a CloudFront distribution with an origin group that contains both buckets"
+        why: "CloudFront origin failover works for GET, HEAD and OPTIONS requests. Write requests do not fail over to the second bucket."
+      - id: b
+        text: "Create an S3 Multi-Region Access Point in an active-passive configuration with both buckets"
+      - id: c
+        text: "Create a replication rule from the us-east-1 bucket to the us-west-2 bucket only"
+        why: "One-way replication copies objects to us-west-2. Objects written there during a failover would not go back to us-east-1."
+      - id: d
+        text: "Turn on S3 Transfer Acceleration for both of the buckets"
+        why: "Transfer Acceleration makes long-distance transfers faster through edge locations. It does not replicate objects or change the Region of a bucket."
+      - id: e
+        text: "Create two-way replication rules between the us-east-1 and us-west-2 buckets"
+    answer: [b, e]
+    explanation: |
+      A Multi-Region Access Point gives one global endpoint for buckets in several Regions.
+      In an active-passive configuration, failover controls send all requests, such as GET and PUT, to the other Region.
+      The change can take up to 2 minutes.
+      The access point does not copy data, so two-way replication rules keep both buckets synchronized.
+    docs:
+      - https://docs.aws.amazon.com/AmazonS3/latest/userguide/MrapFailover.html
+      - https://docs.aws.amazon.com/AmazonS3/latest/userguide/MultiRegionAccessPointBucketReplication.html
+    glossary: [aws-s3, aws-s3-replication, aws-region]
+
+  - id: dop-res-011
+    difficulty: 2
+    type: single
+    question: "A web shop uses Amazon CloudFront with an origin group. The primary origin is a load balancer in one Region, and the secondary origin is a load balancer in another Region. During a failover test, product pages load from the secondary origin, but the `POST` requests of the checkout fail. What is the reason?"
+    options:
+      - id: a
+        text: "The origin group does not include HTTP 503 in its failover status codes"
+        why: "The product pages already fail over, so the group detects the failure of the primary origin. The same settings apply to the group."
+      - id: b
+        text: "The CloudFront distribution does not have Origin Shield turned on"
+        why: "Origin Shield is an extra cache layer that reduces the load on an origin. It is not needed for origin failover."
+      - id: c
+        text: "The secondary origin must be an Amazon S3 bucket to accept these requests"
+        why: "An origin group can contain different kinds of origins, such as load balancers. An S3 bucket could not run the checkout code."
+      - id: d
+        text: "CloudFront origin failover does not work for requests with the `POST` method"
+    answer: [d]
+    explanation: |
+      CloudFront fails over to the secondary origin only for GET, HEAD and OPTIONS requests.
+      Requests with other methods, such as POST and PUT, do not fail over.
+      For the checkout, the team needs another method, for example a separate domain name with Route 53 failover records.
+      A failover test is the right way to find this type of problem.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html
+    glossary: [aws-cloudfront, aws-alb, aws-route53]
+
+  - id: dop-res-012
+    difficulty: 2
+    type: multiple
+    question: "A Deployment with six replicas runs on an Amazon EKS managed node group in three Availability Zones. Last month, one AZ failed and all six Pods were lost because they ran in that AZ. This week, a node group update evicted most of the Pods at the same time. Which combination of changes prevents both problems? (Choose two.)"
+    options:
+      - id: a
+        text: "Add a topology spread constraint that uses the zone label of the nodes"
+      - id: b
+        text: "Add a liveness probe to the container, with a short period and timeout"
+        why: "A liveness probe restarts a container that does not answer. It does not control where Pods run or how many are evicted."
+      - id: c
+        text: "Add a Horizontal Pod Autoscaler with a minimum of twelve replicas"
+        why: "More replicas can still run in the same AZ. The autoscaler also does not limit evictions during a node update."
+      - id: d
+        text: "Add a PodDisruptionBudget that keeps at least four Pods available"
+      - id: e
+        text: "Start the node group updates with the force option turned on"
+        why: "The force option lets the update continue when a Pod cannot be evicted because of a disruption budget. It makes the second problem worse."
+    answer: [a, d]
+    explanation: |
+      A topology spread constraint tells the scheduler to place the replicas evenly across zones.
+      Then the loss of one AZ removes only some of the Pods.
+      A PodDisruptionBudget limits how many Pods can be evicted at the same time.
+      Managed node group updates respect the budget when they drain nodes, unless you force the update.
+    docs:
+      - https://docs.aws.amazon.com/eks/latest/best-practices/application.html
+      - https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html
+    glossary: [aws-eks, aws-az]
+
+  - id: dop-res-013
+    difficulty: 1
+    type: single
+    question: "A team creates an Auto Scaling group with the AWS CLI and turns on Elastic Load Balancing health checks. The application needs four minutes to start. The group launches instances, terminates them before they are ready, and launches new ones again and again. Failed applications must still be replaced later. What should the team change?"
+    options:
+      - id: a
+        text: "Turn off the load balancer health checks and use only the EC2 status checks"
+        why: "This stops the loop, but the group would no longer replace an instance when its application fails. The EC2 checks look only at the instance."
+      - id: b
+        text: "Set the health check grace period of the group to more than four minutes"
+      - id: c
+        text: "Set the deregistration delay of the target group to more than four minutes"
+        why: "This delay gives open requests time to finish when a target is removed. It does not protect an instance that is starting."
+      - id: d
+        text: "Set the default cooldown of the group to more than four minutes"
+        why: "The cooldown is a wait between simple scaling activities. It does not stop the replacement of unhealthy instances."
+    answer: [b]
+    explanation: |
+      The grace period keeps a new instance in service for a minimum time, even if its load balancer health check fails.
+      A group created with the AWS CLI has a default grace period of 0 seconds; in the console it is 300 seconds.
+      With enough time, the application starts and passes the check.
+      After the grace period, the group still replaces instances that fail.
+    docs:
+      - https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-check-grace-period.html
+    glossary: [aws-auto-scaling, aws-elb]
+
+  - id: dop-res-014
+    difficulty: 2
+    type: single
+    question: "A company runs 70 Linux and Windows servers in its own data center. It wants to recover them in AWS after a disaster, with an RPO of seconds and an RTO of less than one hour. The cost must stay low while there is no disaster, and recovery drills must not affect production. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Take AWS Backup snapshots of the virtual machines every hour and restore them in AWS"
+        why: "With hourly backups, up to one hour of data can be lost. The company needs an RPO of seconds."
+      - id: b
+        text: "Run a full copy of every server on EC2 and keep it updated with deployment tools"
+        why: "Servers that run all the time make recovery fast, but they are expensive. Deployment tools also do not replicate the data of the servers."
+      - id: c
+        text: "Replicate the servers to AWS with AWS Elastic Disaster Recovery"
+      - id: d
+        text: "Use AWS DataSync to copy the server files to Amazon S3 each night"
+        why: "DataSync copies files between storage systems on a schedule. A nightly copy has an RPO of many hours and gives no servers that can start."
+    answer: [c]
+    explanation: |
+      AWS Elastic Disaster Recovery replicates servers continuously at block level, so the RPO is seconds.
+      The staging area uses low-cost storage and small compute resources, so the normal cost is low.
+      In a disaster, it launches recovery instances in minutes and converts them to run on AWS.
+      You can launch drill instances at any time without an effect on the source servers.
+    docs:
+      - https://docs.aws.amazon.com/drs/latest/userguide/what-is-drs.html
+      - https://docs.aws.amazon.com/drs/latest/userguide/CloudEndure-Concepts.html
+    glossary: [aws-dr-strategies, aws-rpo, aws-rto]

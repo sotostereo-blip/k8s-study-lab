@@ -1,0 +1,48 @@
+id: dop-sec-001
+title: Limit developer roles with a permissions boundary
+domain: security
+difficulty: 3
+minutes: 12
+environment: aws-devops
+setup: |
+  aws iam create-role --role-name dop-dev-app --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null
+  aws iam put-role-policy --role-name dop-dev-app --policy-name app --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}'
+task: |
+  Developers manage the policies of their own application roles. One of them gave the role `dop-dev-app` the
+  permission to do everything (`*`). Set a maximum that developers cannot pass:
+
+  - Create a customer managed policy called `dop-dev-boundary`. It allows all actions of **Amazon S3**, **DynamoDB**
+    and **CloudWatch Logs** (`s3:*`, `dynamodb:*`, `logs:*`) on all resources, and nothing else.
+  - Set this policy as the **permissions boundary** of the role `dop-dev-app`.
+  - Do not change the inline policy `app`, and do not attach the new policy as a normal policy.
+
+  (LocalStack stores the boundary but does not enforce it.)
+checks:
+  - name: 'The policy `dop-dev-boundary` allows only S3, DynamoDB and CloudWatch Logs'
+    run: |
+      a=arn:aws:iam::000000000000:policy/dop-dev-boundary
+      v=$(aws iam get-policy --policy-arn $a --query Policy.DefaultVersionId --output text) || exit 1
+      aws iam get-policy-version --policy-arn $a --version-id "$v" | jq -e '
+        [.PolicyVersion.Document.Statement] | flatten | map(select(.Effect == "Allow"))
+        | ([.[].Action] | flatten | map(ascii_downcase) | sort) == ["dynamodb:*","logs:*","s3:*"]
+          and all(.[]; ([.Resource] | flatten) == ["*"])' >/dev/null
+  - name: 'The role uses it as its permissions boundary'
+    run: |
+      [ "$(aws iam get-role --role-name dop-dev-app --query Role.PermissionsBoundary.PermissionsBoundaryArn --output text)" = arn:aws:iam::000000000000:policy/dop-dev-boundary ]
+  - name: 'The inline policy did not change and no policy is attached'
+    run: |
+      aws iam get-role-policy --role-name dop-dev-app --policy-name app | jq -e '[.PolicyDocument.Statement] | flatten | .[0].Action == "*"' >/dev/null &&
+        [ "$(aws iam list-attached-role-policies --role-name dop-dev-app | jq '.AttachedPolicies | length')" = 0 ]
+    guard: true
+solution: |
+  cat > /tmp/boundary.json <<'JSON'
+  {
+    "Version": "2012-10-17",
+    "Statement": [{ "Effect": "Allow", "Action": ["s3:*", "dynamodb:*", "logs:*"], "Resource": "*" }]
+  }
+  JSON
+  arn=$(aws iam create-policy --policy-name dop-dev-boundary --policy-document file:///tmp/boundary.json --query Policy.Arn --output text)
+  aws iam put-role-permissions-boundary --role-name dop-dev-app --permissions-boundary "$arn"
+  # Effective permissions = identity policies AND boundary. The boundary gives nothing by itself.
+docs:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html

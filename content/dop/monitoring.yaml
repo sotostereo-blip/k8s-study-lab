@@ -1,0 +1,378 @@
+domain: monitoring
+questions:
+  - id: dop-mon-001
+    difficulty: 2
+    type: single
+    question: "An application writes to a CloudWatch Logs log group every few seconds. A metric filter counts the lines that contain ERROR. In minutes with no errors, the metric has no data points, so graphs show gaps and the alarm often moves to INSUFFICIENT_DATA. The team wants the metric itself to show 0 in those minutes. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Add a dimension to the metric filter that holds the log level of each line"
+        why: "Dimensions split the metric into variations. A metric filter that uses dimensions cannot have a default value, so the gaps would stay."
+      - id: b
+        text: "Set the default value of the metric filter to 0 in its metric transformation"
+      - id: c
+        text: "Change the alarm of the metric so that it treats missing data as notBreaching"
+        why: "This changes how the alarm reacts to missing points. The metric still has no data in those minutes, so the graphs keep their gaps."
+      - id: d
+        text: "Publish the metric as a high-resolution metric with a 1-second period"
+        why: "High resolution stores data at a finer interval. It does not create data points when no log line matches the filter."
+    answer: [b]
+    explanation: |
+      A metric filter reports its default value when logs arrive but no line matches the pattern.
+      With a default value of 0, the metric has a data point in those minutes and the gaps disappear.
+      If no logs arrive at all in a minute, no value is reported, even with a default value.
+      A default value cannot be used together with dimensions.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html
+    glossary: [dop-metric-filter, aws-cloudwatch]
+
+  - id: dop-mon-002
+    difficulty: 3
+    type: multiple
+    question: "A company has 60 accounts in AWS Organizations. The security team needs the log events of every CloudWatch Logs log group in near real time, in one Kinesis data stream in the security account. Log groups that teams create later must be included with no extra work. Which combination of steps meets these requirements? (Choose two.)"
+    options:
+      - id: a
+        text: "In the security account, create a CloudWatch Logs destination for the stream, with an access policy that allows the organization"
+      - id: b
+        text: "In each account, create a subscription filter on every log group that points to the Kinesis data stream of the security account"
+        why: "A filter on a log group covers only that log group. Teams would need a new filter for each log group that they create later."
+      - id: c
+        text: "In the security account, create an observability sink and link all the other accounts to it as source accounts"
+        why: "Cross-account observability lets the security account search and view the logs. It does not send the log events to a Kinesis data stream."
+      - id: d
+        text: "In each account, create an account-level subscription filter policy that sends events to the shared destination"
+      - id: e
+        text: "In each account, schedule a CloudWatch Logs export task that copies the log groups to a central S3 bucket"
+        why: "Export tasks copy a time range of past logs to Amazon S3 in batches. They are not near real time and they do not write to Kinesis."
+    answer: [a, d]
+    explanation: |
+      A CloudWatch Logs destination stands for the Kinesis data stream in the receiving account.
+      Its access policy decides which accounts may send logs, and it can allow a whole organization.
+      An account-level subscription filter policy applies to all log groups of the account, including new ones.
+      A filter on a single log group would need to be repeated for every new log group.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CrossAccountSubscriptions-Kinesis-Account.html
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters-AccountLevel.html
+    glossary: [dop-subscription-filter, aws-kinesis, aws-organizations]
+
+  - id: dop-mon-003
+    difficulty: 2
+    type: single
+    question: "A company uses a third-party monitoring platform. The platform polls the CloudWatch API for metrics from hundreds of namespaces. The data arrives late and the API calls are often throttled. The company wants all metrics, including new ones, to reach the platform in near real time with little maintenance. Which solution should a DevOps engineer use?"
+    options:
+      - id: a
+        text: "Create a Lambda function that calls GetMetricData every minute and posts the results to the platform"
+        why: "This is still polling, so it meets the same API limits. The team must also maintain the code."
+      - id: b
+        text: "Create a CloudWatch Logs subscription filter that sends events to the platform through Lambda"
+        why: "Subscription filters deliver log events from log groups. They do not deliver CloudWatch metrics."
+      - id: c
+        text: "Create a CloudWatch dashboard for each namespace and share the dashboards with the platform"
+        why: "A shared dashboard is a page for people to look at. It does not push metric data into another system."
+      - id: d
+        text: "Create a CloudWatch metric stream that sends to an Amazon Data Firehose stream for the platform"
+    answer: [d]
+    explanation: |
+      A metric stream continuously pushes CloudWatch metrics to a destination with near real-time delivery.
+      It uses Amazon Data Firehose, which can deliver to Amazon S3 or to supported third-party providers.
+      A stream that includes all metrics also picks up new metrics automatically.
+      Pushing the data removes the polling, so the API throttling problem goes away.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Metric-Streams.html
+    glossary: [aws-cloudwatch]
+
+  - id: dop-mon-004
+    difficulty: 2
+    type: multiple
+    question: "A company runs hundreds of Amazon EC2 instances that are managed by AWS Systems Manager. The operations team needs memory usage for each instance and CPU usage for one specific process. Instances launched later must be covered automatically, and all of them must use the same settings. All instances already have the needed IAM permissions. Which combination of steps has the LEAST operational effort? (Choose two.)"
+    options:
+      - id: a
+        text: "Turn on detailed monitoring for all the instances in the launch template"
+        why: "Detailed monitoring sends the standard EC2 metrics every minute. Those metrics do not include memory usage or data about one process."
+      - id: b
+        text: "Use Run Command one time to install the CloudWatch agent on all the running instances"
+        why: "A single run covers only the instances that exist at that moment. Instances launched later would have no agent."
+      - id: c
+        text: "Store a CloudWatch agent configuration with the mem and procstat sections in Parameter Store"
+      - id: d
+        text: "Install a cron script on the instances that sends the values with the PutMetricData API"
+        why: "This can publish custom metrics, but the team must write, deploy and maintain the script. The agent already does this work."
+      - id: e
+        text: "Use State Manager associations to install and configure the CloudWatch agent on instances by tag"
+    answer: [c, e]
+    explanation: |
+      Memory and per-process data come from inside the operating system, so the CloudWatch agent must collect them.
+      The procstat plugin collects metrics from individual processes.
+      One configuration in Parameter Store gives every instance the same settings.
+      State Manager applies an association to new managed nodes that match its tags, so later instances are covered too.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-procstat-process-metrics.html
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/distributor-working-with-packages-deploy.html
+    glossary: [aws-cloudwatch, dop-state-manager, aws-ssm-parameter-store]
+
+  - id: dop-mon-005
+    difficulty: 3
+    type: multiple
+    question: "A compliance rule says that new log events in an existing CloudWatch Logs log group must be encrypted with a customer managed AWS KMS key. The key was created with the default key policy. The log group must keep its name and its old events. Which combination of steps should a DevOps engineer take? (Choose two.)"
+    options:
+      - id: a
+        text: "Associate the KMS key with the log group by using the AWS CLI or the API"
+      - id: b
+        text: "Delete the log group and create it again with the KMS key in its settings"
+        why: "Deleting a log group deletes its events, and the old events must be kept. A key can be associated with a log group that already exists."
+      - id: c
+        text: "Allow the CloudWatch agent role on the instances to call kms:GenerateDataKey with the key"
+        why: "The agent only sends log events over TLS. CloudWatch Logs does the encryption at rest, so the service needs the key permissions."
+      - id: d
+        text: "Allow the CloudWatch Logs service principal of the Region to use the key in the key policy"
+      - id: e
+        text: "Turn on automatic key rotation for the KMS key before it is used by the log group"
+        why: "Rotation creates new key material each year. It is not needed to associate a key and it gives CloudWatch Logs no permission."
+    answer: [a, d]
+    explanation: |
+      CloudWatch Logs needs permission in the key policy before it can encrypt and decrypt with the key.
+      The principal is the regional service name, for example logs.us-east-1.amazonaws.com.
+      Then the key is associated with the log group. For an existing log group this is done with the CLI or API, not the console.
+      Only newly ingested data uses the key. Older events keep their previous encryption.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html
+    glossary: [aws-kms-key, aws-cloudwatch]
+
+  - id: dop-mon-006
+    difficulty: 2
+    type: single
+    question: "The cost of CloudWatch Logs is growing because most log groups in an account never expire. Every log group, both existing and future, must keep its events for 90 days. Teams must not be able to keep a different retention by changing the log group setting. Which solution meets these requirements with the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Create an EventBridge rule for CreateLogGroup that starts a Lambda function to set the retention"
+        why: "This sets the retention only when a log group is created. Existing log groups are missed, and teams can change the value later."
+      - id: b
+        text: "Create an S3 Lifecycle rule that expires objects after 90 days for all the log groups"
+        why: "Lifecycle rules act on objects in an S3 bucket. They have no effect on events that are stored in CloudWatch Logs."
+      - id: c
+        text: "Create an account-level retention policy of 90 days with RETROACTIVE enforcement and no prefix"
+      - id: d
+        text: "Create an account-level retention policy of 90 days with NEW_ONLY enforcement and no prefix"
+        why: "NEW_ONLY applies the policy only to log groups created after the policy. The existing log groups would still never expire."
+    answer: [c]
+    explanation: |
+      An account-level retention policy sets the retention for many log groups at the same time.
+      With RETROACTIVE enforcement it covers the log groups that already exist and the ones created later.
+      Without a prefix, it applies to all log groups in the account and Region.
+      The policy overrides the retention setting of each log group, so a team cannot choose another value there.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html
+    glossary: [aws-cloudwatch]
+
+  - id: dop-mon-007
+    difficulty: 2
+    type: single
+    question: "VPC Flow Logs are sent to a CloudWatch Logs log group. During traffic spikes, the network team wants to see the 10 source IP addresses that send the most bytes, updated all the time on a dashboard. There are many thousands of source addresses. Which solution meets these requirements with the LEAST effort?"
+    options:
+      - id: a
+        text: "Create a CloudWatch Contributor Insights rule that uses the source address as the contributor key"
+      - id: b
+        text: "Create a metric filter on the log group that uses the source address as a dimension of a byte count metric"
+        why: "Every different address becomes a separate custom metric. With thousands of addresses this is costly, and it does not rank them for you."
+      - id: c
+        text: "Create an Athena table over the flow logs and run a query that sorts the addresses by bytes"
+        why: "Athena runs queries on data in Amazon S3 when you start them. It does not keep a live top 10 from a CloudWatch log group."
+      - id: d
+        text: "Create a CloudWatch anomaly detection model on the total number of bytes that enter the VPC"
+        why: "Anomaly detection shows when one metric leaves its expected range. It does not show which addresses cause the traffic."
+    answer: [a]
+    explanation: |
+      Contributor Insights analyzes log data and creates time series about the top-N contributors.
+      It is made for data with many different values, such as IP addresses.
+      A rule defines which log field is the contributor and which value to add up, here the bytes.
+      The results can be shown on a dashboard and used in alarms.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContributorInsights.html
+    glossary: [aws-cloudwatch, aws-flow-logs]
+
+  - id: dop-mon-008
+    difficulty: 1
+    type: single
+    question: "An online shop publishes a custom metric with the number of orders per minute. Normal values are very different at night, during the day and at the weekend. The team wants an alarm when orders are much lower than usual for that time of the week. They do not want to maintain thresholds by hand. What should a DevOps engineer create?"
+    options:
+      - id: a
+        text: "A CloudWatch alarm with a static threshold set to the lowest value seen at night"
+        why: "Orders could fall very far during the day and still be above the night value. The alarm would miss the problem."
+      - id: b
+        text: "A composite alarm that combines one static alarm for the day and one for the night"
+        why: "A composite alarm combines the states of other alarms. The team would still have to choose and maintain each threshold."
+      - id: c
+        text: "A static alarm and a scheduled Lambda function that changes its threshold at the start of each hour"
+        why: "This could follow the pattern, but the team must write the code and keep the threshold values up to date."
+      - id: d
+        text: "A CloudWatch anomaly detection alarm that goes off when the metric is below the expected band"
+    answer: [d]
+    explanation: |
+      Anomaly detection trains a model with the past data of the metric.
+      The model learns trends and hourly, daily and weekly patterns, and it produces a band of expected values.
+      The alarm can react when the value is above the band, below the band, or both.
+      There is no static threshold to choose or to update.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Anomaly_Detection.html
+    glossary: [aws-cloudwatch]
+
+  - id: dop-mon-009
+    difficulty: 2
+    type: single
+    question: "An API built with Amazon API Gateway and AWS Lambda is instrumented with AWS X-Ray. Support engineers want to find all slow traces of one customer by searching for the customer ID. Today the ID is not in the trace data. What should the developers add to the code?"
+    options:
+      - id: a
+        text: "Record the customer ID as metadata on a subsegment of each trace"
+        why: "Metadata is stored with the trace, but X-Ray does not index it. It cannot be used to search for traces."
+      - id: b
+        text: "Record the customer ID as an annotation on a subsegment of each trace"
+      - id: c
+        text: "Add a sampling rule that records every request made by that customer to the API"
+        why: "A sampling rule decides how many requests are traced. It does not add the customer ID to the trace as a searchable field."
+      - id: d
+        text: "Write the customer ID to the function log and create a metric filter"
+        why: "A metric filter counts matching log lines and creates a metric. It does not make X-Ray traces searchable by customer."
+    answer: [b]
+    explanation: |
+      Annotations are key-value pairs that X-Ray indexes for use with filter expressions.
+      With an annotation, engineers can filter by customer ID and by response time together.
+      Metadata is also saved in the trace, but it is not indexed, so it is only for viewing.
+      X-Ray indexes up to 50 annotations per trace.
+    docs:
+      - https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html
+      - https://docs.aws.amazon.com/xray/latest/devguide/xray-console-filters.html
+    glossary: [dop-xray, aws-lambda]
+
+  - id: dop-mon-010
+    difficulty: 2
+    type: single
+    question: "Partners upload log files to one prefix of an Amazon S3 bucket. Files larger than 100 MB must start a Step Functions workflow, and smaller files must start a Lambda function. The team must also be able to replay the upload events of the last 14 days after a bug fix. Which solution meets these requirements with the LEAST custom code?"
+    options:
+      - id: a
+        text: "Create two S3 event notifications on the prefix, one for each size range and target"
+        why: "S3 event notifications filter by key prefix and suffix, not by size. They cannot target Step Functions and they have no replay."
+      - id: b
+        text: "Run a Lambda function every minute that lists the bucket, checks the size, and starts the correct target"
+        why: "The team must write code to find new files, check sizes and remember the old events. This is the custom code they want to avoid."
+      - id: c
+        text: "Send S3 events to EventBridge, use rules that match the object size, and create an archive"
+      - id: d
+        text: "Use a daily S3 Inventory report and query it with Athena to find and process new files"
+        why: "Inventory is a scheduled list of objects. It would start the work up to a day later and it does not store events for replay."
+    answer: [c]
+    explanation: |
+      When EventBridge is turned on for a bucket, Amazon S3 sends its events to the default event bus.
+      The event contains the object size, and an EventBridge pattern can compare numbers.
+      Two rules can therefore send large files to Step Functions and small files to Lambda.
+      An EventBridge archive stores the events so that they can be replayed later.
+    docs:
+      - https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventBridge.html
+      - https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html
+    glossary: [aws-eventbridge, aws-s3, aws-step-functions]
+
+  - id: dop-mon-011
+    difficulty: 2
+    type: single
+    question: "A license server runs on one Amazon EC2 instance with EBS volumes only. The license is tied to the instance ID and the private IP address, so the instance cannot be replaced by a new one. If the AWS hardware under the instance fails, it must come back automatically and the team must get a notification. What should a DevOps engineer create?"
+    options:
+      - id: a
+        text: "An Auto Scaling group with a minimum and a maximum size of one instance"
+        why: "The group replaces a failed instance with a new one. The new instance has a different instance ID, so the license would not work."
+      - id: b
+        text: "A CloudWatch alarm on StatusCheckFailed_System with a recover action and an SNS action"
+      - id: c
+        text: "A CloudWatch alarm on StatusCheckFailed_Instance with a reboot action and an SNS action"
+        why: "This metric finds problems inside the instance, such as a full file system. A reboot normally keeps the instance on the same failed hardware."
+      - id: d
+        text: "An EventBridge rule that restores the latest AWS Backup copy of the instance and uses SNS"
+        why: "A restore creates a new instance with a new ID. It also loses the changes that were made after the last backup."
+    answer: [b]
+    explanation: |
+      The system status check fails when there is a problem with the AWS hardware or software under the instance.
+      The recover action moves the instance to different hardware. The instance keeps its ID, its private IP address
+      and its EBS volumes, and it looks like an unplanned reboot. The same alarm can send a message to an SNS topic.
+      Data in memory and on instance store volumes is lost.
+    docs:
+      - https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/cloudwatch-recovery.html
+      - https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html
+    glossary: [aws-ec2, aws-cloudwatch, aws-sns]
+
+  - id: dop-mon-012
+    difficulty: 3
+    type: single
+    question: "A company uses Route 53 failover records between two Regions. In the last incident, the primary endpoint still answered HTTP 200, but its database replica was many minutes behind. A CloudWatch metric already shows this delay, and an alarm watches it. DNS must now fail over automatically when the delay is too high. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Create an HTTP health check with a shorter request interval and a lower failure threshold"
+        why: "The check would only find failures faster. The endpoint returns 200 during this problem, so it would still look healthy."
+      - id: b
+        text: "Change the failover records to latency records and keep the same endpoint health check"
+        why: "Latency routing chooses the Region with the best network latency for the user. It knows nothing about the replica delay."
+      - id: c
+        text: "Turn on Evaluate target health for an alias record that points to the load balancer"
+        why: "This uses the health of the targets behind the load balancer. The targets answer correctly, so traffic would stay in the primary Region."
+      - id: d
+        text: "Create a health check that monitors the CloudWatch alarm and use it on the primary record"
+    answer: [d]
+    explanation: |
+      A Route 53 health check can monitor the data stream of a CloudWatch alarm instead of an endpoint.
+      When the delay crosses the limit of the alarm, the health check becomes unhealthy.
+      The failover record for the primary Region then stops being used and DNS answers with the secondary.
+      An endpoint check is not enough here, because the endpoint still returns a good status code.
+    docs:
+      - https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-types.html
+    glossary: [aws-route53, aws-cloudwatch]
+
+  - id: dop-mon-013
+    difficulty: 2
+    type: single
+    question: "Developers sometimes create security groups that allow SSH from 0.0.0.0/0. They must still be able to manage other security group rules on their own. The company wants open SSH rules to be found and removed automatically, without custom code. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Attach an SCP that denies ec2:AuthorizeSecurityGroupIngress to all the developer accounts"
+        why: "This blocks every new inbound rule, not only open SSH. Developers could no longer manage their own security groups."
+      - id: b
+        text: "Use the AWS Config rule restricted-ssh with automatic remediation by a Systems Manager runbook"
+      - id: c
+        text: "Use Amazon Inspector network reachability findings to show the EC2 instances with an open SSH port"
+        why: "Inspector reports instances that can be reached from outside. It creates findings, but it does not remove the security group rule."
+      - id: d
+        text: "Use an AWS Config aggregator to collect the state of all security groups in one account"
+        why: "An aggregator gives a read-only central view of configuration and compliance. It cannot change resources in the source accounts."
+    answer: [b]
+    explanation: |
+      The managed rule restricted-ssh marks a security group as noncompliant when SSH is open to the world.
+      AWS Config can start a Systems Manager Automation runbook to fix noncompliant resources automatically.
+      The AWS runbook AWS-DisablePublicAccessForSecurityGroup removes SSH and RDP access that is open to all addresses.
+      Developers keep their permissions, and only the dangerous rules are removed.
+    docs:
+      - https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html
+      - https://docs.aws.amazon.com/config/latest/developerguide/restricted-ssh.html
+    glossary: [dop-config-rule, dop-ssm-automation, aws-security-group]
+
+  - id: dop-mon-014
+    difficulty: 2
+    type: single
+    question: "An operations team supports 30 accounts in one organization, all in the same Region. To solve a problem, engineers must sign in to several accounts to read metrics, logs and X-Ray traces. They want to search and view all of this data from one account, without building a pipeline that copies it. Which solution meets these requirements with the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Set up a monitoring account with CloudWatch cross-account observability and link the source accounts"
+      - id: b
+        text: "Create a CloudWatch metric stream in every account that writes to one central Amazon S3 bucket"
+        why: "Metric streams copy only metrics. Logs and traces would still be in the separate accounts, and this is a pipeline to maintain."
+      - id: c
+        text: "Use CloudWatch Logs centralization rules to copy the log groups of all the source accounts to one account"
+        why: "Centralization rules copy log data between accounts of an organization. They do not cover metrics or X-Ray traces."
+      - id: d
+        text: "Create a read-only IAM role in every account and let the engineers switch between the roles"
+        why: "Engineers would still look at one account at a time. They could not search all the data together in one place."
+    answer: [a]
+    explanation: |
+      CloudWatch cross-account observability links source accounts to a monitoring account in a Region.
+      The monitoring account can then search and view metrics, logs and traces of all the linked accounts.
+      A sink in the monitoring account is the attachment point, and each source account creates a link to it.
+      A CloudFormation template can set up all the accounts of an organization as source accounts.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account-Setup.html
+    glossary: [aws-cloudwatch, dop-xray, aws-organizations]

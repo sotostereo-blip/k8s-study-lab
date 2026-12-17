@@ -1,0 +1,26 @@
+# Hands-on AWS labs for the DevOps Engineer - Professional. The real exam is multiple choice,
+# but these tasks build the skills behind it with the AWS CLI. LocalStack EMULATES the AWS APIs
+# on your computer: no real cloud, no AWS account, no cost. The free edition has no CodePipeline,
+# CodeBuild or CodeDeploy, and it stores IAM policies but does not enforce them.
+id: dop
+name: AWS Certified DevOps Engineer - Professional
+intro: "an AWS emulator (LocalStack: the AWS APIs on your computer, no real cloud and no cost)"
+exam_minutes: 60
+passing_score: 75
+domains:
+  - { id: sdlc, name: "SDLC Automation", weight: 22 }
+  - { id: iac, name: "Configuration Management and IaC", weight: 17 }
+  - { id: resilient, name: "Resilient Cloud Solutions", weight: 15 }
+  - { id: monitoring, name: "Monitoring and Logging", weight: 15 }
+  - { id: incident, name: "Incident and Event Response", weight: 14 }
+  - { id: security, name: "Security and Compliance", weight: 17 }
+environments:
+  aws-devops:
+    name: "AWS CLI + LocalStack 4.9 with CloudFormation (emulated AWS APIs, no real cloud, no cost)"
+    nodes: 0
+    label: "AWS (LocalStack)"
+    tools: "The `aws` CLI is ready (region us-east-1, account 000000000000, emulated by LocalStack)"
+    ready: "lab-ready && aws cloudformation list-stacks >/dev/null && aws route53 list-hosted-zones >/dev/null"
+    ready_timeout: 300
+mock: true
+mock_environment: aws-devops   # every task uses its own resource names, so all of them share one LocalStack

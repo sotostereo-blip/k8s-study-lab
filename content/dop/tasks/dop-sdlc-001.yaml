@@ -1,0 +1,63 @@
+id: dop-sdlc-001
+title: Roll back a release to an earlier artifact version
+domain: sdlc
+difficulty: 2
+minutes: 8
+environment: aws-devops
+setup: |
+  aws s3api create-bucket --bucket dop-artifacts >/dev/null
+  aws s3api put-bucket-versioning --bucket dop-artifacts --versioning-configuration Status=Enabled
+  for v in 1.4.0 1.5.0 1.6.0; do
+    echo "{\"app\":\"shop\",\"version\":\"$v\"}" > /tmp/shop.json
+    aws s3api put-object --bucket dop-artifacts --key shop/release.json --body /tmp/shop.json >/dev/null
+  done
+  bad=$(aws s3api list-object-versions --bucket dop-artifacts --prefix shop/release.json --query 'Versions[?IsLatest].VersionId' --output text)
+  aws ssm put-parameter --name /dop-shop/prod/artifact-version --type String --value "$bad" --overwrite >/dev/null
+task: |
+  The pipeline keeps every release of the shop in one object of a **versioned** bucket:
+  `s3://dop-artifacts/shop/release.json`. The file contains the release number. Release **1.6.0** is broken.
+
+  - Make release **1.5.0** the **latest** version of the object again.
+  - Do not delete any version: the team needs 1.6.0 to investigate.
+  - The deploy job reads the S3 version ID to deploy from the SSM parameter
+    `/dop-shop/prod/artifact-version`. Update it with the ID of the **new latest** version.
+
+  Tip: download the good version and upload it again.
+checks:
+  - name: 'The latest version of `shop/release.json` is release 1.5.0'
+    run: |
+      aws s3api get-object --bucket dop-artifacts --key shop/release.json /tmp/check-release.json >/dev/null &&
+        [ "$(jq -r .version /tmp/check-release.json)" = 1.5.0 ]
+  - name: 'The SSM parameter has the ID of the latest version, and that version is release 1.5.0'
+    run: |
+      id=$(aws ssm get-parameter --name /dop-shop/prod/artifact-version --query Parameter.Value --output text)
+      latest=$(aws s3api list-object-versions --bucket dop-artifacts --prefix shop/release.json --query 'Versions[?IsLatest].VersionId' --output text)
+      [ -n "$id" ] && [ "$id" = "$latest" ] &&
+        aws s3api get-object --bucket dop-artifacts --key shop/release.json --version-id "$id" /tmp/check-release.json >/dev/null &&
+        [ "$(jq -r .version /tmp/check-release.json)" = 1.5.0 ]
+  - name: 'Release 1.6.0 is still stored as an older version'
+    run: |
+      for id in $(aws s3api list-object-versions --bucket dop-artifacts --prefix shop/release.json --query 'Versions[].VersionId' --output text); do
+        aws s3api get-object --bucket dop-artifacts --key shop/release.json --version-id "$id" /tmp/check-old.json >/dev/null
+        if [ "$(jq -r .version /tmp/check-old.json)" = 1.6.0 ]; then exit 0; fi
+      done
+      exit 1
+    guard: true
+solution: |
+  # 1. Find the version that contains release 1.5.0
+  for id in $(aws s3api list-object-versions --bucket dop-artifacts --prefix shop/release.json \
+      --query 'Versions[].VersionId' --output text); do
+    aws s3api get-object --bucket dop-artifacts --key shop/release.json --version-id "$id" /tmp/r.json >/dev/null
+    echo "$id $(jq -r .version /tmp/r.json)"
+    if [ "$(jq -r .version /tmp/r.json)" = 1.5.0 ]; then good=$id; fi
+  done
+  # 2. Download the good version and upload it again: this creates a NEW latest version
+  aws s3api get-object --bucket dop-artifacts --key shop/release.json --version-id "$good" /tmp/good.json >/dev/null
+  new=$(aws s3api put-object --bucket dop-artifacts --key shop/release.json --body /tmp/good.json \
+    --query VersionId --output text)
+  # In real AWS, copy-object with "?versionId=..." does this in one step; LocalStack refuses that copy.
+  # 3. Tell the deploy job which version to use
+  aws ssm put-parameter --name /dop-shop/prod/artifact-version --type String --value "$new" --overwrite
+docs:
+  - https://docs.aws.amazon.com/AmazonS3/latest/userguide/RestoringPreviousVersions.html
+  - https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html

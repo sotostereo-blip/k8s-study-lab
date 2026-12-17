@@ -33,7 +33,7 @@ promotions:
   - id: aws-next-exam-50
     title: AWS 50% voucher for your next exam
     provider: Amazon Web Services
-    certs: [saa]
+    certs: [saa, dop]
     offer: >-
       When you pass an AWS Certification exam, you get a voucher for 50% off your next AWS exam or
       your recertification. This is a permanent benefit, not a Black Friday sale.

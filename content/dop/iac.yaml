@@ -1,0 +1,412 @@
+domain: iac
+questions:
+  - id: dop-iac-001
+    difficulty: 2
+    type: single
+    question: "A company uses AWS Organizations. A security baseline template must be deployed to every account in the Workloads OU, and to each new account as soon as it joins the OU. When an account leaves the OU, the baseline resources must stay in that account. Which CloudFormation configuration meets these requirements with the LEAST operational effort?"
+    options:
+      - id: a
+        text: "A StackSet with self-managed permissions, and a target list that is updated for each new account"
+        why: "Self-managed permissions need IAM roles that you create in every target account. New accounts are not added automatically, so someone must update the list."
+      - id: b
+        text: "A StackSet with service-managed permissions, automatic deployment on, and stacks deleted on account removal"
+        why: "New accounts get the baseline, but CloudFormation deletes the stack and its resources when an account leaves the OU. The baseline must stay."
+      - id: c
+        text: "A StackSet with service-managed permissions, automatic deployment on, and stacks retained on account removal"
+      - id: d
+        text: "A nested stack in the management account, with one child stack for each account in the Workloads OU"
+        why: "Nested stacks are created in the same account and Region as the parent stack. They cannot deploy resources to other accounts."
+    answer: [c]
+    explanation: |
+      With service-managed permissions, StackSets works with AWS Organizations and creates the needed IAM roles for you.
+      Automatic deployment adds a stack when an account joins the target OU.
+      The account removal setting decides what happens when an account leaves: delete the stacks or retain them.
+      Here the resources must stay, so the stacks must be retained.
+    docs:
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html
+    glossary: [dop-stackset, dop-cloudformation, aws-organizations]
+
+  - id: dop-iac-002
+    difficulty: 3
+    type: single
+    question: "A CloudFormation template defines an Amazon RDS DB instance with `DeletionPolicy: Snapshot`. The next stack update changes a property that requires replacement of the DB instance. The company needs a final snapshot of the old DB instance, and it does not want to pay for the old instance after the update. What should the DevOps engineer do before the update?"
+    options:
+      - id: a
+        text: "Add `UpdateReplacePolicy: Snapshot` to the DB instance resource"
+      - id: b
+        text: "Keep the template as it is, because the existing `DeletionPolicy` also covers replacement"
+        why: "DeletionPolicy applies when a stack or a resource definition is deleted. It does not apply to a physical resource that is replaced in an update, so the old instance is deleted without this snapshot."
+      - id: c
+        text: "Add `UpdateReplacePolicy: Retain` to the DB instance resource"
+        why: "Retain keeps the old DB instance running outside the stack. The company would continue to pay for it, and no snapshot is created."
+      - id: d
+        text: "Add a stack policy that denies `Update:Replace` on the DB instance"
+        why: "A stack policy with this rule blocks the replacement, so the update fails. It protects a resource but does not create a snapshot."
+    answer: [a]
+    explanation: |
+      UpdateReplacePolicy controls what happens to the old physical resource when an update replaces it.
+      The Snapshot value creates a snapshot and then deletes the old resource.
+      DeletionPolicy is different: it works when the stack or the resource definition is deleted.
+      Many teams set both attributes on databases.
+    docs:
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatereplacepolicy.html
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html
+    glossary: [dop-cloudformation, aws-rds]
+
+  - id: dop-iac-003
+    difficulty: 2
+    type: single
+    question: "Many teams deploy their own CloudFormation templates to a shared account, from pipelines and from their laptops. The security team writes its rules in the AWS CloudFormation Guard language. Any stack operation with an unencrypted EBS volume must be stopped before the volume is created. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Run the cfn-guard command line tool as a test stage in each team pipeline"
+        why: "This checks templates only when they go through the pipeline. A deployment from a laptop skips the check."
+      - id: b
+        text: "Create an AWS Config rule for EBS encryption with automatic remediation"
+        why: "AWS Config evaluates resources after they exist. The unencrypted volume would be created first and fixed or removed later."
+      - id: c
+        text: "Publish a CloudFormation module that defines an encrypted EBS volume, and share it with every team"
+        why: "A module is a reusable building block with good defaults. Teams can still write a plain volume in their templates without the module."
+      - id: d
+        text: "Activate a CloudFormation Guard Hook in the account with the failure mode `FAIL`"
+    answer: [d]
+    explanation: |
+      CloudFormation Hooks inspect resources, stacks or change sets before provisioning.
+      A Guard Hook evaluates rules written in the Guard language, so the team can use its rules again.
+      In FAIL mode the operation stops; in WARN mode it continues with a warning.
+      The Hook runs inside the account and Region where it is active, so it does not matter where the deployment starts.
+    docs:
+      - https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/hooks-concepts.html
+      - https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/guard-hooks.html
+    glossary: [dop-cloudformation, dop-config-rule]
+
+  - id: dop-iac-004
+    difficulty: 2
+    type: single
+    question: "A pipeline in a tools account uses the AWS CDK to deploy stacks. Deployments inside the tools account work. Deployments to a new production account fail because the pipeline cannot assume the CDK deployment roles there. The production account was bootstrapped with default options. What should the DevOps engineer do?"
+    options:
+      - id: a
+        text: "Bootstrap the tools account again with the `--trust` option and the production account ID"
+        why: "This has the wrong direction. It lets the production account deploy into the tools account, not the other way."
+      - id: b
+        text: "Bootstrap the production account again with the `--trust` option and the tools account ID"
+      - id: c
+        text: "Bootstrap the production account again with the `--trust-for-lookup` option and the tools account ID"
+        why: "This option only lets the tools account look up context information in production. It does not give permission to deploy."
+      - id: d
+        text: "Create an IAM user in the production account and store its access keys in the pipeline"
+        why: "Long-term keys are a security risk and need rotation. The CDK already has cross-account roles for this; they only need the right trust."
+    answer: [b]
+    explanation: |
+      `cdk bootstrap` creates the roles, the S3 bucket and other resources that the CDK needs in an environment.
+      By default, only the account that is bootstrapped is trusted to deploy into it.
+      The `--trust` option adds other accounts, such as the pipeline account.
+      You must use it together with `--cloudformation-execution-policies`, which sets what the deployments can do.
+    docs:
+      - https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-customizing.html
+      - https://docs.aws.amazon.com/cdk/v2/guide/cdk-pipeline.html
+    glossary: [dop-cdk, dop-codepipeline, aws-iam-role]
+
+  - id: dop-iac-005
+    difficulty: 3
+    type: multiple
+    question: "A platform team manages an AWS Service Catalog portfolio in a hub account. Developers in 50 accounts of one OU must launch the products in their own accounts. Developers must not have direct permissions for the resources in the products, and changes to the products must reach all accounts automatically. Which combination of steps meets these requirements? (Choose two.)"
+    options:
+      - id: a
+        text: "Share the portfolio with the OU by using the AWS Organizations integration"
+      - id: b
+        text: "Deploy a separate copy of the portfolio to each account with a StackSet"
+        why: "A copy does not stay in sync with the original. The team must deploy the copies again after each change."
+      - id: c
+        text: "Add a launch constraint that contains the ARN of one role in the hub account"
+        why: "With a role ARN, Service Catalog uses that exact role, even for users of other accounts. The products must be launched in each developer account, so a local role is needed."
+      - id: d
+        text: "Add a launch constraint with a local role name, and create that role in each account"
+      - id: e
+        text: "Add a template constraint that limits the instance types developers can select"
+        why: "A template constraint limits parameter values at launch. It does not give Service Catalog a role, so developers would still need their own permissions."
+    answer: [a, d]
+    explanation: |
+      A portfolio shared through AWS Organizations is a reference to the original, so product changes stay in sync.
+      A launch constraint sets the IAM role that Service Catalog assumes to create the resources.
+      Developers then need only permission to use the product, not the services inside it.
+      With a local role name, Service Catalog uses the role with that name in the account of the user.
+    docs:
+      - https://docs.aws.amazon.com/servicecatalog/latest/adminguide/catalogs_portfolios_sharing.html
+      - https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-launch.html
+    glossary: [dop-service-catalog, aws-organizations, aws-iam-role]
+
+  - id: dop-iac-006
+    difficulty: 2
+    type: single
+    question: "A company governs its accounts with AWS Control Tower. The platform team writes all infrastructure in Terraform and keeps it in Git. The team wants to request a new account with a Git commit, and then have Terraform customizations applied to the account automatically. Which solution meets these requirements with the LEAST custom work?"
+    options:
+      - id: a
+        text: "Deploy Customizations for AWS Control Tower (CfCT) with a configuration repository"
+        why: "CfCT reacts to new accounts, but it deploys CloudFormation templates and policies such as SCPs. It does not run the team's Terraform code or create the accounts."
+      - id: b
+        text: "Deploy AWS Control Tower Account Factory for Terraform (AFT)"
+      - id: c
+        text: "Use Account Factory in the console, and run Terraform from a laptop for each new account"
+        why: "This works by hand. There is no Git request for the account and the customizations do not start automatically."
+      - id: d
+        text: "Write a Lambda function that calls the Organizations `CreateAccount` API after each commit"
+        why: "This creates a plain account that is not enrolled in AWS Control Tower. The team must also build and maintain the rest of the pipeline."
+    answer: [b]
+    explanation: |
+      AFT sets up a Terraform pipeline that provisions and customizes accounts in AWS Control Tower.
+      You write an account request file in Terraform and start the workflow with a `git push`.
+      After the account is ready, AFT applies the customizations.
+      The new accounts still get the governance of AWS Control Tower.
+    docs:
+      - https://docs.aws.amazon.com/controltower/latest/userguide/aft-overview.html
+      - https://docs.aws.amazon.com/controltower/latest/userguide/cfct-overview.html
+    glossary: [dop-control-tower, aws-organizations]
+
+  - id: dop-iac-007
+    difficulty: 2
+    type: single
+    question: "A company attached a service control policy (SCP) to the organization root. The SCP denies all actions outside two approved Regions. It works in all member accounts, but an audit finds that a build system in the management account still creates EC2 instances in other Regions. What should the company do so that the SCP limits the build system?"
+    options:
+      - id: a
+        text: "Attach the same SCP directly to the management account"
+        why: "SCPs never limit users or roles in the management account. The place where the SCP is attached does not change this."
+      - id: b
+        text: "Move the management account into an OU that has the SCP attached"
+        why: "The account is still the management account inside the OU. SCPs do not affect its users and roles."
+      - id: c
+        text: "Move the build system to a member account of the organization"
+      - id: d
+        text: "Replace the deny SCP with one that allows only the two Regions"
+        why: "An SCP with an allow list has the same scope as one with a deny rule. It also has no effect in the management account."
+    answer: [c]
+    explanation: |
+      SCPs set the maximum permissions for IAM users and roles in member accounts only.
+      They have no effect on users or roles in the management account.
+      AWS recommends that you keep workloads out of the management account for this reason.
+      In a member account, the build system is under the SCP at the root.
+    docs:
+      - https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+      - https://docs.aws.amazon.com/organizations/latest/userguide/orgs_best-practices_mgmt-acct.html
+    glossary: [aws-scp, aws-organizations]
+
+  - id: dop-iac-008
+    difficulty: 2
+    type: multiple
+    question: "A company has 120 accounts in AWS Organizations and works in three Regions. Amazon GuardDuty is active in only some accounts. The security team must manage GuardDuty from its own member account, and GuardDuty must be active in all existing and future accounts. Which combination of steps meets these requirements? (Choose two.)"
+    options:
+      - id: a
+        text: "Send a GuardDuty invitation from the security account to each member account"
+        why: "Invitations are a manual method, and each account must accept. New accounts would be missed until someone invites them."
+      - id: b
+        text: "From the management account, make the security account the delegated GuardDuty administrator in each Region"
+      - id: c
+        text: "In the security account, set the auto-enable preference to `NEW` in each Region"
+        why: "This setting covers only accounts that join later. The existing accounts without GuardDuty stay without it."
+      - id: d
+        text: "Attach an SCP that denies `guardduty:DeleteDetector` to the organization root"
+        why: "This stops member accounts from deleting GuardDuty. It does not turn GuardDuty on in any account."
+      - id: e
+        text: "In the security account, set the auto-enable preference to `ALL` in each Region"
+    answer: [b, e]
+    explanation: |
+      Only the management account can designate the delegated GuardDuty administrator, and GuardDuty is a Regional service.
+      So you designate the security account in each Region that you use.
+      The delegated administrator then sets the auto-enable preference for the organization.
+      `ALL` covers the existing accounts and the accounts that join later; `NEW` covers only the later ones.
+    docs:
+      - https://docs.aws.amazon.com/guardduty/latest/ug/delegated-admin-designate.html
+      - https://docs.aws.amazon.com/guardduty/latest/ug/set-guardduty-auto-enable-preferences.html
+    glossary: [aws-guardduty, aws-organizations]
+
+  - id: dop-iac-009
+    difficulty: 2
+    type: single
+    question: "A company must apply the same 20 AWS Config rules and their remediation actions to all accounts in its organization. Administrators of the member accounts must not be able to change or delete these rules. AWS Config already records resources in every account. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Deploy an organization conformance pack that contains the rules and the remediation actions"
+      - id: b
+        text: "Create an AWS Config aggregator in the management account for the whole organization"
+        why: "An aggregator gives a read-only view of data from many accounts. You cannot deploy rules or remediation through it."
+      - id: c
+        text: "Deploy a conformance pack in each account with the credentials of the account administrator"
+        why: "A conformance pack that is deployed inside one account can also be changed or deleted by the administrators of that account."
+      - id: d
+        text: "Create a custom Security Hub CSPM insight that groups the findings by account"
+        why: "An insight is a saved view of related findings. It does not create AWS Config rules and does not fix resources."
+    answer: [a]
+    explanation: |
+      A conformance pack is a collection of AWS Config rules and remediation actions that you deploy as one unit.
+      An organization conformance pack is deployed to all member accounts from one place.
+      Member accounts cannot modify the rules and remediation actions in it.
+      The deployment is Regional, so repeat it in each Region that you use.
+    docs:
+      - https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html
+      - https://docs.aws.amazon.com/config/latest/developerguide/aggregate-data.html
+    glossary: [aws-config, dop-config-rule, aws-organizations]
+
+  - id: dop-iac-010
+    difficulty: 3
+    type: single
+    question: "A company runs managed EC2 instances in 60 accounts and three Regions. Instances in the Test OU must get new patches on the day of release. Instances in the Production OU must get the same patches seven days later. Which solution meets these requirements with the LEAST operational overhead?"
+    options:
+      - id: a
+        text: "Create a maintenance window for each environment in every account and Region"
+        why: "A maintenance window works in only one account and Region. The team would have to create and maintain hundreds of windows."
+      - id: b
+        text: "Use Patch now for the Test OU, and use it again seven days later for the Production OU"
+        why: "Patch now is an on-demand action for one account and Region. Someone would have to start it by hand each time."
+      - id: c
+        text: "Create one Quick Setup patch policy for the organization with the default patch baselines"
+        why: "One policy applies the same baseline to both OUs. The two environments would not have different approval delays."
+      - id: d
+        text: "Create one Quick Setup patch policy per OU, with different approval delays"
+    answer: [d]
+    explanation: |
+      A patch policy in Systems Manager Quick Setup can cover many accounts and Regions, or only some OUs.
+      Each policy selects the patch baselines to use.
+      A custom baseline can approve patches a number of days after release: zero days for test and seven days for production.
+      Maintenance windows and Patch now are limited to one account and Region pair.
+    docs:
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-policies.html
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-predefined-and-custom-patch-baselines.html
+    glossary: [dop-patch-manager, aws-systems-manager, aws-organizations]
+
+  - id: dop-iac-011
+    difficulty: 1
+    type: single
+    question: "A security agent must be installed on every managed EC2 instance with the tag `Env=Prod`. New instances with this tag must get the agent automatically. If someone removes the agent, it must be installed again on a regular schedule. Which AWS Systems Manager solution meets these requirements?"
+    options:
+      - id: a
+        text: "Start a Run Command job that installs the agent on all instances with the tag"
+        why: "A Run Command job runs when you start it. Instances that are launched later and agents that are removed later are not covered."
+      - id: b
+        text: "Create an Inventory collection that reports the applications of all instances with the tag every 30 minutes"
+        why: "Inventory collects data about installed software. It can show that the agent is missing, but it does not install it."
+      - id: c
+        text: "Create a State Manager association that targets the tag and runs the install on a schedule"
+      - id: d
+        text: "Store the agent settings in Parameter Store and read them from the tagged instances"
+        why: "Parameter Store keeps configuration values and secrets. It does not install software on instances."
+    answer: [c]
+    explanation: |
+      State Manager keeps managed nodes in a state that you define.
+      An association contains the desired state, the targets and the schedule.
+      When the target is a tag, new nodes with that tag are included automatically.
+      Each scheduled run applies the state again, so a missing agent is installed again.
+    docs:
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-about.html
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/distributor-working-with-packages-deploy.html
+    glossary: [dop-state-manager, aws-systems-manager]
+
+  - id: dop-iac-012
+    difficulty: 2
+    type: single
+    question: "An AWS Step Functions workflow must process 800,000 objects in an Amazon S3 bucket. Each object needs three Lambda steps with retries. The team wants thousands of objects in progress at the same time, and the run must continue if a small percentage of objects fail. Which design meets these requirements?"
+    options:
+      - id: a
+        text: "A Map state in Inline mode that receives the list of object keys as a JSON array"
+        why: "Inline mode supports up to 40 concurrent iterations. All iterations also share the parent history, which is limited to 25,000 events."
+      - id: b
+        text: "A Map state in Distributed mode with a value for `ToleratedFailurePercentage`"
+      - id: c
+        text: "A Parallel state with one branch for each prefix in the S3 bucket"
+        why: "A Parallel state has a fixed number of branches that you write in the definition. If one branch fails, the whole state fails by default."
+      - id: d
+        text: "A Wait state and a Choice state that loop over the object keys one by one"
+        why: "A loop processes one object at a time, so it is far too slow. It also adds events to one history and soon reaches the limit."
+    answer: [b]
+    explanation: |
+      In Distributed mode, the Map state runs each iteration as a child workflow execution.
+      It can read the objects directly from Amazon S3 and run up to 10,000 child executions in parallel.
+      Each child has its own execution history, so the parent does not reach the 25,000 event limit.
+      ToleratedFailurePercentage lets the run continue while failures stay under the limit.
+    docs:
+      - https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html
+      - https://docs.aws.amazon.com/step-functions/latest/dg/state-map.html
+    glossary: [aws-step-functions, aws-lambda, aws-s3]
+
+  - id: dop-iac-013
+    difficulty: 3
+    type: single
+    question: "A CloudFormation custom resource uses a Lambda function to create a record in an external DNS system. Stack creation works. Stack deletion waits for one hour at the custom resource and then fails. The function logs show that it ends without action when the request type is `Delete`. The DNS record must be removed with the stack. What should the DevOps engineer do?"
+    options:
+      - id: a
+        text: "Increase the timeout of the Lambda function to 15 minutes"
+        why: "The function does not run out of time. It ends early and never sends an answer to CloudFormation."
+      - id: b
+        text: "Set the `ServiceTimeout` property of the custom resource to 60 seconds"
+        why: "CloudFormation would stop waiting sooner, but the deletion would still fail. The DNS record would also stay."
+      - id: c
+        text: "Add `DeletionPolicy: Retain` to the custom resource in the template"
+        why: "CloudFormation would skip the custom resource when it deletes the stack. The DNS record would stay in the external system."
+      - id: d
+        text: "Make the function remove the record on `Delete` and report `SUCCESS`"
+    answer: [d]
+    explanation: |
+      CloudFormation sends Create, Update and Delete requests to a custom resource.
+      Each request has a pre-signed Amazon S3 URL, and the function must upload its result there.
+      Without a response, CloudFormation waits until the timeout, which is one hour by default, and then the operation fails.
+      The function must handle every request type and always send SUCCESS or FAILED.
+    docs:
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-custom-resources.html
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref.html
+    glossary: [dop-cloudformation, aws-lambda]
+
+  - id: dop-iac-014
+    difficulty: 2
+    type: single
+    question: "An application on Amazon ECS reads throttling limits and feature flags at run time. Last month, a wrong value reached all tasks at once and caused an outage. The team wants to release configuration changes step by step, without a new application deployment, and return to the old values automatically if an error alarm starts. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Use AWS AppConfig with a linear deployment strategy and a CloudWatch alarm on the environment"
+      - id: b
+        text: "Use Parameter Store with a new parameter version and an EventBridge rule for each change"
+        why: "Parameter Store keeps versions, and EventBridge can report a change. There is no step-by-step release or automatic rollback, so all tasks read the new value."
+      - id: c
+        text: "Use environment variables in the task definition and an ECS rolling update for each change"
+        why: "A change to environment variables needs a new task definition and a new service deployment. The team wants to avoid this."
+      - id: d
+        text: "Use AWS Secrets Manager with automatic rotation and a staging label for each new value"
+        why: "Secrets Manager stores and rotates secrets such as passwords. It does not release a configuration step by step or watch alarms."
+    answer: [a]
+    explanation: |
+      AWS AppConfig manages feature flags and other configuration separately from the code.
+      A deployment strategy sets how fast the change reaches the callers, and a bake time after it reaches 100%.
+      If a CloudWatch alarm of the environment starts during the deployment or the bake time, AppConfig rolls back.
+      Validators can also check the configuration before the deployment.
+    docs:
+      - https://docs.aws.amazon.com/appconfig/latest/userguide/monitoring-deployments.html
+      - https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html
+    glossary: [dop-appconfig, aws-cloudwatch, aws-ecs]
+
+  - id: dop-iac-015
+    difficulty: 2
+    type: multiple
+    question: "An audit team needs a list of the software installed on all managed EC2 instances in 40 accounts. The list must be updated automatically, and the team must query the data of all accounts with SQL from one place. The company wants to use AWS Systems Manager. Which combination of steps meets these requirements? (Choose two.)"
+    options:
+      - id: a
+        text: "Run the `AWS-RunPatchBaseline` document with the `Scan` operation in each account"
+        why: "A scan compares the instances with a patch baseline and reports missing patches. It is not a list of all installed software."
+      - id: b
+        text: "Send the Session Manager logs of each account to one central Amazon S3 bucket"
+        why: "Session logs contain the commands and output of user sessions. They do not give a software list for each instance."
+      - id: c
+        text: "Create a State Manager association with `AWS-GatherSoftwareInventory` for all instances in each account"
+      - id: d
+        text: "Create an organization trail in AWS CloudTrail and query its log files with Amazon Athena"
+        why: "CloudTrail records API activity in the accounts. It does not know which software is installed inside an instance."
+      - id: e
+        text: "Create a resource data sync in each account to one S3 bucket, and query it with Athena"
+    answer: [c, e]
+    explanation: |
+      Systems Manager Inventory collects metadata from managed nodes, such as the installed applications.
+      A State Manager association with AWS-GatherSoftwareInventory runs the collection on a schedule.
+      A resource data sync copies the inventory of each account to one S3 bucket and updates it when new data arrives.
+      Amazon Athena can then query all the data with SQL.
+    docs:
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/inventory-resource-data-sync.html
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/inventory-collection.html
+    glossary: [aws-systems-manager, dop-state-manager, aws-athena]

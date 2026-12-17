@@ -1,0 +1,539 @@
+domain: sdlc
+questions:
+  - id: dop-sdlc-001
+    difficulty: 3
+    type: multiple
+    question: "A pipeline in AWS CodePipeline runs in a tools account. Its last stage must start an AWS CodeDeploy deployment in a separate production account. The artifact bucket is in the tools account and uses the default AWS managed key. The production action fails with access errors. Which changes are needed? (Choose three.)"
+    options:
+      - id: a
+        text: "Encrypt the artifacts with a customer managed KMS key whose key policy allows the production account"
+      - id: b
+        text: "Edit the key policy of the default AWS managed key so that the production account can decrypt with it"
+        why: "You cannot change the key policy of an AWS managed key. That is why cross-account actions need a customer managed key."
+      - id: c
+        text: "Add a bucket policy to the artifact bucket that gives the production account access to the objects"
+      - id: d
+        text: "Create an IAM user in the production account and store its access keys as pipeline variables"
+        why: "CodePipeline actions do not sign in with access keys from variables. Long-term keys in pipeline variables are also a security risk."
+      - id: e
+        text: "Create a role in the production account that the pipeline service role can assume for the action"
+    answer: [a, c, e]
+    explanation: |
+      A cross-account action runs with a role in the target account. The pipeline service role must be
+      allowed to assume that role, and the role must trust the tools account.
+      The target account must also read the artifacts, so it needs the bucket policy and the KMS key.
+      The default AWS managed key cannot be shared, so the pipeline must use a customer managed key.
+    docs:
+      - https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html
+    glossary: [dop-codepipeline, dop-codedeploy, aws-kms-key, aws-iam-role]
+
+  - id: dop-sdlc-002
+    difficulty: 3
+    type: single
+    question: "A company has a public GitHub repository. A webhook starts an AWS CodeBuild project for every pull request. The security team does not want code from unknown people to run before a maintainer reviews it. Pull requests from maintainers must still build automatically. Which solution needs the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Add a webhook filter on ACTOR_ACCOUNT_ID that lists the GitHub account IDs of all maintainers"
+        why: "This filter only starts builds for the listed accounts. Outside contributions would never build, even after a review, and someone must update the list by hand."
+      - id: b
+        text: "Remove the webhook and ask maintainers to start each build by hand in the CodeBuild console"
+        why: "This blocks unknown code, but pull requests from maintainers no longer build automatically. It also adds manual work to every change."
+      - id: c
+        text: "Run the builds in a private subnet with no NAT gateway so that the code cannot reach the internet"
+        why: "Network isolation limits what the code can contact, but the unknown code still runs before anybody reviews it."
+      - id: d
+        text: "Set a pull request build policy that requires comment approval, with maintainer roles as approvers"
+    answer: [d]
+    explanation: |
+      A CodeBuild pull request build policy controls when a pull request can start a build.
+      If the author does not have an approver role, the build waits for a comment from a trusted person.
+      The comment is `/codebuild_run(<commit SHA>)`, so the approval is for one exact commit.
+      Pull requests from people with an approver role build at once.
+    docs:
+      - https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html
+    glossary: [dop-codebuild]
+
+  - id: dop-sdlc-003
+    difficulty: 2
+    type: single
+    question: "A build in AWS CodeBuild needs a database password. The password is stored in AWS Secrets Manager and it rotates every 30 days. It must not appear in the project settings or in the build logs, and each build must use the current value. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Map the secret to a variable in the env/secrets-manager section of the buildspec file"
+      - id: b
+        text: "Copy the password into a plaintext environment variable of the CodeBuild project"
+        why: "Plaintext variables are visible in the console and the AWS CLI. The copy also becomes wrong at the next rotation."
+      - id: c
+        text: "Save the password in an encrypted S3 object and print it in the pre_build phase"
+        why: "Printing the value writes it to the build log, because CodeBuild does not know that it is a secret. The S3 copy is also not updated by the rotation."
+      - id: d
+        text: "Add the password to the custom build image as an ENV instruction in the Dockerfile"
+        why: "Everyone who can pull the image can read the value. You would also have to rebuild the image after every rotation."
+    answer: [a]
+    explanation: |
+      The `env/secrets-manager` mapping tells CodeBuild to read the secret when the build starts.
+      If you give no version, CodeBuild gets the current version, so rotation is not a problem.
+      CodeBuild hides values that come from Secrets Manager in the build logs.
+      The CodeBuild service role needs permission to read the secret.
+    docs:
+      - https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html
+    glossary: [dop-codebuild, dop-buildspec, aws-secrets-manager]
+
+  - id: dop-sdlc-004
+    difficulty: 2
+    type: single
+    question: "A web application runs on an EC2 Auto Scaling group behind an Application Load Balancer. AWS CodeDeploy updates it in place, and a rollback takes 25 minutes because the old revision must be installed again. The company wants to return to the old version in a few minutes during the first hour after a release. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Keep the in-place deployment, but use the CodeDeployDefault.OneAtATime configuration"
+        why: "This updates one instance after another, so it is safer but slower. A rollback still installs the old revision again on every changed instance."
+      - id: b
+        text: "Use a blue/green deployment that ends the original instances after 1 hour"
+      - id: c
+        text: "Keep the in-place deployment, and turn on automatic rollback when the deployment fails"
+        why: "Automatic rollback in place is a new deployment of the last good revision. It starts without a person, but it needs the same 25 minutes."
+      - id: d
+        text: "Use a blue/green deployment that ends the original instances when traffic is rerouted"
+        why: "The release has no downtime, but the old instances are gone. A rollback would need a new fleet with the old revision."
+    answer: [b]
+    explanation: |
+      In a blue/green deployment, CodeDeploy installs the new revision on new instances and then moves the traffic.
+      Traffic can go back to the original instances as long as they are not terminated.
+      A wait time of 1 hour before termination gives the company a fast way back.
+      An in-place rollback is always a new deployment on the same instances.
+    docs:
+      - https://docs.aws.amazon.com/codedeploy/latest/userguide/welcome.html
+      - https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-create-blue-green.html
+    glossary: [dop-codedeploy, dop-blue-green, aws-auto-scaling]
+
+  - id: dop-sdlc-005
+    difficulty: 2
+    type: multiple
+    question: "A team deploys a payment function in AWS Lambda with AWS SAM. A test must check each new version before it gets any customer traffic. Then 10% of the traffic must go to the new version for 10 minutes. If errors rise in that time, the old version must get all traffic again automatically. Which settings should the team add to the template? (Choose two.)"
+    options:
+      - id: a
+        text: "A PostTraffic hook that calls a validation function"
+        why: "The post-traffic hook runs after all traffic has moved to the new version. The test would be too late."
+      - id: b
+        text: "The Linear10PercentEvery1Minute preference with alarms"
+        why: "This adds 10% more traffic every minute. The share does not stay at 10% for 10 minutes."
+      - id: c
+        text: "A PreTraffic hook that calls a validation function"
+      - id: d
+        text: "The Canary10Percent10Minutes preference with alarms"
+      - id: e
+        text: "Provisioned concurrency on the published function version"
+        why: "Provisioned concurrency keeps environments ready to reduce cold starts. It does not test a version or shift traffic."
+    answer: [c, d]
+    explanation: |
+      AWS SAM uses CodeDeploy to shift traffic between two versions behind an alias.
+      The PreTraffic hook runs a Lambda function before any traffic moves, and a failed test stops the release.
+      Canary10Percent10Minutes sends 10% at once and the rest after 10 minutes.
+      If one of the CloudWatch alarms goes off during the shift, CodeDeploy rolls back.
+    docs:
+      - https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html
+    glossary: [dop-sam, aws-lambda, dop-codedeploy, dop-lifecycle-hook]
+
+  - id: dop-sdlc-006
+    difficulty: 3
+    type: single
+    question: "An Amazon ECS service uses the ECS deployment controller with the blue/green strategy, an Application Load Balancer and a test listener rule. A release last week broke checkout for all users. The company wants an automated checkout test against the new tasks, and a failed test must cancel the release before users are affected. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Run the test in a Lambda lifecycle hook at the POST_TEST_TRAFFIC_SHIFT stage"
+      - id: b
+        text: "Set a longer bake time and add a CloudWatch alarm on the checkout error rate"
+        why: "The bake time starts after production traffic has moved to the new tasks. Users would already see the errors before the rollback."
+      - id: c
+        text: "Turn on the deployment circuit breaker with the rollback option for the service"
+        why: "The circuit breaker is for the rolling update strategy. It looks for tasks that do not start or fail health checks, not for a broken checkout."
+      - id: d
+        text: "Run the test in a Lambda lifecycle hook at the POST_PRODUCTION_TRAFFIC_SHIFT stage"
+        why: "At this stage the new tasks already get production traffic. The hook can start a rollback, but users have been affected."
+    answer: [a]
+    explanation: |
+      Amazon ECS blue/green deployments have lifecycle stages where you can run Lambda functions.
+      At POST_TEST_TRAFFIC_SHIFT the new tasks get all test traffic, but production traffic still goes to the old tasks.
+      The function runs the checkout test through the test listener rule and returns a `hookStatus`.
+      If it returns FAILED, Amazon ECS rolls back the deployment before users see the new version.
+    docs:
+      - https://docs.aws.amazon.com/AmazonECS/latest/developerguide/lambda-lifecycle-hooks.html
+      - https://docs.aws.amazon.com/AmazonECS/latest/developerguide/blue-green-deployment-how-it-works.html
+    glossary: [aws-ecs, dop-blue-green, dop-lifecycle-hook]
+
+  - id: dop-sdlc-007
+    difficulty: 2
+    type: single
+    question: "A company has 40 development teams. Each team needs its own AWS CodeArtifact repository for private npm packages, and all teams use packages from the public npm registry. The security team wants public packages to enter the company through one place that it controls. How should a DevOps engineer set up CodeArtifact?"
+    options:
+      - id: a
+        text: "Create one domain, and add an external connection to npm in each of the 40 team repositories"
+        why: "This gives every team public packages, but they enter through 40 repositories. The security team would have to control each one."
+      - id: b
+        text: "Create one domain for each team, and add an external connection to npm in every domain"
+        why: "Separate domains make sharing and central control harder. Public packages would still enter in 40 different places."
+      - id: c
+        text: "Create one domain, and add one repository with the npm connection as upstream of the team ones"
+      - id: d
+        text: "Create one shared repository, and use a lifecycle policy to copy packages from npm every night"
+        why: "CodeArtifact has no lifecycle policy that copies public packages. One shared repository also removes the separate team repositories."
+    answer: [c]
+    explanation: |
+      An external connection lets a CodeArtifact repository get packages from a public registry.
+      AWS recommends one repository per domain with the external connection to each public registry.
+      All other repositories use it as an upstream repository.
+      The security team then controls one repository, and each team keeps its own endpoint and permissions.
+    docs:
+      - https://docs.aws.amazon.com/codeartifact/latest/ug/external-connection.html
+    glossary: [dop-codeartifact]
+
+  - id: dop-sdlc-008
+    difficulty: 3
+    type: single
+    question: "A company publishes private npm packages with the scope @acme to AWS CodeArtifact. The same repositories also get packages from the public npm registry. The security team fears that an attacker could publish a package with an @acme name and a higher version on the public registry. Which solution stops builds from getting such a package, with no change to other public packages?"
+    options:
+      - id: a
+        text: "Put the internal repository first in the priority order of the upstream repositories"
+        why: "The order only decides where CodeArtifact looks first. A version that does not exist in the internal repository is still searched in the next upstream, so the fake version can be found."
+      - id: b
+        text: "Remove the external connection to the public npm registry from the CodeArtifact domain"
+        why: "This stops the attack, but it also stops all new public packages. The requirement says that other packages must work as before."
+      - id: c
+        text: "Scan every package with Amazon Inspector after the build installs it from CodeArtifact"
+        why: "Inspector looks for known vulnerabilities. It does not block a new malicious package, and the build has already run its code."
+      - id: d
+        text: "Create a package group for @acme that allows publishing and blocks external upstreams"
+    answer: [d]
+    explanation: |
+      This attack is called dependency substitution or dependency confusion.
+      Origin controls decide if versions can be published directly or come from an external source.
+      With a package group you set these controls once for all names that match the @acme pattern.
+      Teams can still publish the private packages, but CodeArtifact does not take that name from the public registry.
+    docs:
+      - https://docs.aws.amazon.com/codeartifact/latest/ug/package-group-origin-controls.html
+      - https://docs.aws.amazon.com/codeartifact/latest/ug/package-origin-controls.html
+    glossary: [dop-codeartifact]
+
+  - id: dop-sdlc-009
+    difficulty: 2
+    type: single
+    question: "A pipeline pushes container images to one Amazon ECR repository. An audit found that a release tag was pushed twice with different content. Release tags must never be overwritten by anyone. Developers must still be able to overwrite tags that start with `dev-` in the same repository. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Add a lifecycle policy that keeps every release image and expires the old dev- images"
+        why: "Lifecycle policies archive or delete images by age or count. They do not stop a push that moves a tag to a new image."
+      - id: b
+        text: "Set the tag setting to immutable, with an exclusion filter for tags that match dev-*"
+      - id: c
+        text: "Add a repository policy that allows only the pipeline role to push images to the repository"
+        why: "The pipeline itself could still push the same release tag again. Developers could also no longer push their dev- tags."
+      - id: d
+        text: "Turn on enhanced scanning for the repository and block images that have critical findings"
+        why: "Scanning finds known vulnerabilities in images. It does not control if a tag can be moved to a different image."
+    answer: [b]
+    explanation: |
+      With tag immutability, Amazon ECR rejects a push when the tag already exists.
+      The error is ImageTagAlreadyExistsException, and it applies to every user and role.
+      The setting IMMUTABLE_WITH_EXCLUSION keeps some tags mutable, with a wildcard filter such as `dev-*`.
+      So release tags always point to the same image.
+    docs:
+      - https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html
+    glossary: [aws-ecr]
+
+  - id: dop-sdlc-010
+    difficulty: 2
+    type: single
+    question: "A company builds a hardened AMI by hand every month. The AMI must be patched, tested, and copied to 12 AWS accounts. Each account has an EC2 launch template that must then use the new AMI by default. Which solution meets these requirements with the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Use Patch Manager with a monthly maintenance window to patch the running instances in all accounts"
+        why: "Patch Manager changes running instances in place. It does not create a tested AMI or update the launch templates."
+      - id: b
+        text: "Run a scheduled CodeBuild project that builds the AMI with scripts and calls the EC2 API in each account"
+        why: "This can work, but the company must write and maintain the build, test, copy and launch template steps itself."
+      - id: c
+        text: "Create a scheduled EC2 Image Builder pipeline with tests, AMI distribution and launch template settings"
+      - id: d
+        text: "Use AWS Backup to create a monthly AMI of one patched instance and copy it to the other accounts"
+        why: "AWS Backup can copy AMI backups between accounts, but it does not patch or test them, or set launch template versions."
+    answer: [c]
+    explanation: |
+      EC2 Image Builder automates the full image process: build, test and distribute, on a schedule.
+      The distribution settings copy the AMI to the target accounts.
+      They can also create a new launch template version with the new AMI and make it the default,
+      even when another account owns the template.
+    docs:
+      - https://docs.aws.amazon.com/imagebuilder/latest/userguide/dist-using-launch-template.html
+      - https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-distribution-settings.html
+    glossary: [dop-image-builder, aws-ami]
+
+  - id: dop-sdlc-011
+    difficulty: 2
+    type: multiple
+    question: "A team runs unit tests in AWS CodeBuild. The tests create a JUnit XML file and a JaCoCo XML coverage file. The team wants to see test results and coverage for each build in the CodeBuild console. An auditor also needs the raw result files for one year. What should a DevOps engineer do? (Choose two.)"
+    options:
+      - id: a
+        text: "Add both files to the reports section of the buildspec, with their file formats"
+      - id: b
+        text: "Add both files to the cache section of the buildspec, with a fixed cache key"
+        why: "The cache makes later builds faster by using files again. It does not show test results, and it is not a store for audit data."
+      - id: c
+        text: "Set the expiration of the CodeBuild reports to 365 days in the report group"
+        why: "CodeBuild reports expire 30 days after they are created. You must export the raw data if you need it for longer."
+      - id: d
+        text: "Create a CloudWatch Logs metric filter that counts the failed tests in the log"
+        why: "A metric filter gives a number from log lines. It does not create test or coverage reports in the CodeBuild console."
+      - id: e
+        text: "Configure the report groups to export the raw results to an Amazon S3 bucket"
+    answer: [a, e]
+    explanation: |
+      The `reports` section of the buildspec names the report groups, the files and the file format.
+      CodeBuild reads the files and shows test results and code coverage in the console.
+      A report expires after 30 days, so it is not enough for the auditor.
+      A report group can export the raw results to S3, where the company controls how long they stay.
+    docs:
+      - https://docs.aws.amazon.com/codebuild/latest/userguide/test-reporting.html
+      - https://docs.aws.amazon.com/codebuild/latest/userguide/code-coverage-report.html
+    glossary: [dop-codebuild, dop-buildspec, aws-s3]
+
+  - id: dop-sdlc-012
+    difficulty: 2
+    type: single
+    question: "A GitHub repository holds the code of six services, each in its own folder. Every service has its own pipeline in AWS CodePipeline. Today every push to main starts all six pipelines. Each pipeline must start only when files of its own service change on main. Which solution needs the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Add a trigger to each V2 pipeline that filters push events by branch and by file path"
+      - id: b
+        text: "Set a different branch name in the source action of each pipeline and merge by service"
+        why: "This forces the teams to keep six long-lived branches. The requirement is to react to changes on the main branch."
+      - id: c
+        text: "Start each pipeline from a Lambda function that gets the webhook and reads the changed files"
+        why: "This can work, but the company must write, secure and maintain code for something CodePipeline already does."
+      - id: d
+        text: "Add a manual approval action after the source stage so that teams reject other changes"
+        why: "All six pipelines would still start on every push. People would have to reject five executions for each change."
+    answer: [a]
+    explanation: |
+      CodePipeline triggers can filter Git push events by branch, file path or tag.
+      Each pipeline gets a filter for the main branch and for its own folder, such as `services/cart/**`.
+      A push that does not match the filter does not start the pipeline.
+      No extra code, branches or approvals are necessary.
+    docs:
+      - https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-filter.html
+    glossary: [dop-codepipeline]
+
+  - id: dop-sdlc-013
+    difficulty: 3
+    type: single
+    question: "The deploy stage of a V2 pipeline in AWS CodePipeline finishes with success, but errors often appear about 10 minutes later. An Amazon CloudWatch alarm already detects these errors. The company wants the stage to go back to the last good execution automatically when the alarm goes off in the first 30 minutes. What should a DevOps engineer configure?"
+    options:
+      - id: a
+        text: "Automatic rollback on stage failure, with the alarm name in the deploy action"
+        why: "This rollback starts only when the stage fails. Here the stage succeeds, and the errors come later."
+      - id: b
+        text: "An entry condition on the deploy stage with the CloudWatchAlarm rule and result Fail"
+        why: "An entry condition is checked before the stage starts. It can stop a release during an incident, but it does not watch the new version."
+      - id: c
+        text: "A manual approval action after the deployment, with a note to check the alarm first"
+        why: "An approval waits for a person. It is not automatic, and a rejection does not deploy the old version again."
+      - id: d
+        text: "An On Success condition with the CloudWatchAlarm rule and result Rollback"
+    answer: [d]
+    explanation: |
+      Stage conditions add checks before a stage starts, when it fails, or when it succeeds.
+      An On Success condition is evaluated after all actions of the stage have completed.
+      The CloudWatchAlarm rule can watch the alarm for a wait time, here 30 minutes.
+      If the alarm goes off, the Rollback result returns the stage to a previous successful execution.
+    docs:
+      - https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-conditions.html
+      - https://docs.aws.amazon.com/codepipeline/latest/userguide/rule-reference-CloudWatchAlarm.html
+    glossary: [dop-codepipeline, aws-cloudwatch]
+
+  - id: dop-sdlc-014
+    difficulty: 3
+    type: single
+    question: "An in-place AWS CodeDeploy deployment to EC2 instances fails in the ApplicationStop event. The log shows a bug in the stop script. A developer fixes the script in the new revision and deploys again, but the same error appears. The instances must not be replaced. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Move the fixed script from the ApplicationStop hook to the BeforeInstall hook of the new revision"
+        why: "The failed event comes before the new revision is used. The agent still runs the old ApplicationStop script first, so it fails again."
+      - id: b
+        text: "Deploy the new revision with the option to ignore ApplicationStop failures"
+      - id: c
+        text: "Change the deployment configuration to CodeDeployDefault.AllAtOnce and deploy again"
+        why: "This only changes how many instances are updated at the same time. The old script would fail on every instance."
+      - id: d
+        text: "Increase the timeout of the ApplicationStop hook in the new AppSpec file"
+        why: "The new AppSpec file is not used for this event. A bug in the script is also not a timeout problem."
+    answer: [b]
+    explanation: |
+      For ApplicationStop, the CodeDeploy agent runs the script of the last successful deployment.
+      That is why a fix in the new revision has no effect on this event.
+      The option `--ignore-application-stop-failures` lets the deployment continue after the error.
+      When this deployment succeeds, the next one will use the fixed script.
+    docs:
+      - https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html
+      - https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html
+    glossary: [dop-codedeploy, dop-appspec, dop-lifecycle-hook]
+
+  - id: dop-sdlc-015
+    difficulty: 2
+    type: single
+    question: "An AWS CodeBuild project downloads packages from the public internet. A new integration test must connect to an Amazon RDS database in private subnets. After the engineer adds the VPC and two public subnets to the project, the package downloads fail. The database must stay private. What should the engineer do?"
+    options:
+      - id: a
+        text: "Run the builds in private subnets that have a route to a NAT gateway"
+      - id: b
+        text: "Give the builds an Elastic IP address and keep the two public subnets"
+        why: "CodeBuild does not support assigning Elastic IP addresses to its network interfaces. An internet gateway is therefore not enough."
+      - id: c
+        text: "Add an S3 gateway endpoint to the route tables of the two public subnets"
+        why: "This endpoint gives private access to Amazon S3 only. The packages come from other places on the public internet."
+      - id: d
+        text: "Remove the VPC settings and allow the CodeBuild IP ranges in the database"
+        why: "Without VPC settings, the build cannot reach a database in private subnets. The database would have to become public."
+    answer: [a]
+    explanation: |
+      When a project uses a VPC, its traffic leaves through network interfaces in your subnets.
+      These interfaces have no public IP address, so an internet gateway does not work for them.
+      The build needs a private subnet with a route to a NAT gateway for public endpoints.
+      From there it can also reach the database, if the security groups allow it.
+    docs:
+      - https://docs.aws.amazon.com/codebuild/latest/userguide/vpc-support.html
+    glossary: [dop-codebuild, aws-nat-gateway, aws-vpc, aws-rds]
+
+  - id: dop-sdlc-016
+    difficulty: 1
+    type: single
+    question: "An AWS CodeBuild project on Linux builds a large Docker image about every 10 minutes. Most image layers do not change, but each build creates all layers again and takes 14 minutes. Which change can make the builds faster with the LEAST effort?"
+    options:
+      - id: a
+        text: "Split the buildspec file into more phases so that each Docker layer has its own phase"
+        why: "Phases run one after another in the same build. They do not keep Docker layers for the next build."
+      - id: b
+        text: "Save the final image as a build artifact in Amazon S3 after every successful build"
+        why: "An artifact is an output of the build. Docker does not use it as a layer cache in the next build."
+      - id: c
+        text: "Turn on local caching with the Docker layer cache mode and use privileged mode"
+      - id: d
+        text: "Add an Amazon ECR lifecycle policy that keeps only the 10 newest images"
+        why: "This policy removes old images to save storage. It has no effect on how CodeBuild creates the layers."
+    answer: [c]
+    explanation: |
+      CodeBuild can keep a local cache on the build host for later builds.
+      The Docker layer cache mode keeps existing layers, which helps projects that build or pull large images.
+      This mode works only on Linux and needs privileged mode.
+      Local caching works best when builds run often, because the cache stays on that build host only.
+    docs:
+      - https://docs.aws.amazon.com/codebuild/latest/userguide/caching-local.html
+      - https://docs.aws.amazon.com/codebuild/latest/userguide/build-caching.html
+    glossary: [dop-codebuild]
+
+  - id: dop-sdlc-017
+    difficulty: 3
+    type: multiple
+    question: "A company wants to deploy Helm charts to an Amazon EKS cluster from AWS CodePipeline. The API endpoint of the cluster is private and must stay private. The company does not want to manage build servers or write its own deployment scripts. What should a DevOps engineer do? (Choose two.)"
+    options:
+      - id: a
+        text: "Open the public cluster endpoint and allow only the IP ranges of CodePipeline"
+        why: "The endpoint must stay private. The EKS deploy action can work inside the VPC, so a public endpoint is not necessary."
+      - id: b
+        text: "Use a V2 pipeline with the EKS deploy action and set the cluster subnets"
+      - id: c
+        text: "Run a Jenkins server on EC2 in the VPC and connect it as a custom action"
+        why: "This can reach the private endpoint, but the company must manage a build server. It does not want to do that."
+      - id: d
+        text: "Attach the AdministratorAccess policy to the IAM role of the worker nodes"
+        why: "The pipeline does not use the node role. This gives every node too many permissions and does not allow the pipeline to deploy."
+      - id: e
+        text: "Create an access entry in the cluster for the service role of the pipeline"
+    answer: [b, e]
+    explanation: |
+      The EKS deploy action supports Helm charts and kubectl manifests, and works with public and private clusters.
+      It is available only in V2 pipelines and runs on compute that CodePipeline manages.
+      The IAM policy of the service role is not enough to change objects in the cluster.
+      The role also needs an access entry in the cluster with the right permissions.
+    docs:
+      - https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-EKS.html
+    glossary: [dop-codepipeline, aws-eks]
+
+  - id: dop-sdlc-018
+    difficulty: 2
+    type: multiple
+    question: "Container images are stored in a private Amazon ECR repository in a tools account. Amazon ECS tasks on AWS Fargate in a production account must pull these images. The tasks stop with an access denied error from Amazon ECR. The network works correctly. Which permissions are needed? (Choose two.)"
+    options:
+      - id: a
+        text: "A repository policy in the tools account that allows the production account to pull"
+      - id: b
+        text: "A policy on the ECS task role in production that allows the Amazon ECR pull actions"
+        why: "The task role is for the application code in the container. The image is pulled before the code starts, with the task execution role."
+      - id: c
+        text: "A bucket policy in production that allows Amazon ECR to write the image layers"
+        why: "Amazon ECR keeps the layers in S3 buckets that AWS manages. The customer does not need a bucket for them."
+      - id: d
+        text: "A policy on the task execution role in production that allows the Amazon ECR pull actions"
+      - id: e
+        text: "A trust policy on the ECS service-linked role that allows the tools account to assume it"
+        why: "The tools account does not need to assume a role in production. Also, you cannot change the trust policy of a service-linked role."
+    answer: [a, d]
+    explanation: |
+      Cross-account access needs permission on both sides.
+      The repository policy in the tools account must allow the production account to pull images.
+      In production, the task execution role needs the ECR pull actions and `ecr:GetAuthorizationToken`.
+      The task role is different: the application uses it after the container has started.
+    docs:
+      - https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policy-examples.html
+      - https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html
+    glossary: [aws-ecr, aws-ecs, aws-fargate, aws-iam-role]
+
+  - id: dop-sdlc-019
+    difficulty: 1
+    type: single
+    question: "Before a big sale, a company must test its website with tens of thousands of simulated users from several AWS Regions. The team already has JMeter scripts. It does not want to manage servers for the test. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Create Amazon CloudWatch Synthetics canaries that open the website every minute"
+        why: "Canaries check that a site works, with a few scheduled runs. They do not create the load of thousands of users."
+      - id: b
+        text: "Run an AWS Fault Injection Service experiment against the web servers of the website"
+        why: "FIS creates faults such as stopped instances or high CPU. It does not simulate the traffic of many users."
+      - id: c
+        text: "Run the JMeter scripts in one AWS CodeBuild project on the largest compute type"
+        why: "One build host in one Region limits the load. It cannot simulate tens of thousands of users from several Regions."
+      - id: d
+        text: "Deploy the Distributed Load Testing on AWS solution and upload the JMeter scripts"
+    answer: [d]
+    explanation: |
+      Distributed Load Testing on AWS is a ready solution that runs load tests in containers on AWS Fargate.
+      It can simulate tens of thousands of users from more than one Region.
+      It accepts JMeter, k6 and Locust scripts, or a simple HTTP endpoint.
+      You can also schedule a test, and there are no servers to manage.
+    docs:
+      - https://docs.aws.amazon.com/solutions/latest/distributed-load-testing-on-aws/solution-overview.html
+    glossary: [aws-fargate, aws-region]
+
+  - id: dop-sdlc-020
+    difficulty: 2
+    type: single
+    question: "An application runs in a load-balanced AWS Elastic Beanstalk environment. For each release, 15% of the users must get the new version for 10 minutes. If the new instances are healthy, all users must move to it automatically. If not, all users must go back to the old version. Which deployment policy should a DevOps engineer choose?"
+    options:
+      - id: a
+        text: "Rolling with additional batch, with a batch size of 15% and a health check URL"
+        why: "This policy keeps full capacity and updates batch after batch. It does not hold 15% of the traffic for a fixed evaluation time."
+      - id: b
+        text: "Traffic splitting, with a 15% split and an evaluation time of 10 minutes"
+      - id: c
+        text: "Immutable, with a health check URL and a command timeout of 10 minutes"
+        why: "This policy starts a full set of new instances and replaces the old ones when they are healthy. You cannot set the share of traffic for a test period."
+      - id: d
+        text: "Blue/green with two environments and a CNAME swap 10 minutes after the release"
+        why: "A CNAME swap moves all users to the new environment at once. It does not send 15% of the traffic first, and it is a separate step."
+    answer: [b]
+    explanation: |
+      Traffic splitting is the canary deployment policy of Elastic Beanstalk.
+      It starts a full set of new instances and sends them the percentage of traffic that you choose.
+      After the evaluation time, healthy instances get all traffic and the old ones are terminated.
+      If the health checks fail, the traffic goes back to the old instances.
+    docs:
+      - https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html
+    glossary: [aws-elb, aws-auto-scaling]

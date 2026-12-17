@@ -1,0 +1,222 @@
+# AWS DevOps Engineer - Professional glossary (DOP-C02). General AWS terms are in aws.yaml.
+terms:
+- id: dop-codepipeline
+  term: "AWS CodePipeline"
+  match: ["AWS CodePipeline", "CodePipeline"]
+  definition: "The AWS service that runs a release pipeline. It has stages (source, build, test, deploy) and passes artifacts between actions."
+  es: "Servicio que orquesta las etapas de un pipeline de entrega."
+- id: dop-codebuild
+  term: "AWS CodeBuild"
+  match: ["AWS CodeBuild", "CodeBuild"]
+  definition: "A managed build service. It starts a clean container, runs the commands in `buildspec.yml`, and saves artifacts and test reports."
+  es: "Servicio gestionado de compilación y pruebas."
+- id: dop-buildspec
+  term: "buildspec file"
+  match: ["buildspec", "buildspec.yml"]
+  definition: "The YAML file that tells CodeBuild what to do: phases (install, pre_build, build, post_build), environment variables, artifacts, reports and cache."
+  es: "Archivo YAML con los pasos de CodeBuild."
+- id: dop-codedeploy
+  term: "AWS CodeDeploy"
+  match: ["AWS CodeDeploy", "CodeDeploy"]
+  definition: "A service that deploys new versions to EC2, on-premises servers, Lambda and ECS, with traffic shifting and automatic rollback."
+  es: "Servicio de despliegue con cambio de tráfico y rollback."
+- id: dop-appspec
+  term: "AppSpec file"
+  match: ["AppSpec", "appspec.yml", "AppSpec file"]
+  definition: "The file CodeDeploy reads to know what to deploy and which lifecycle hook scripts or Lambda functions to run."
+  es: "Archivo que define el despliegue y los hooks de CodeDeploy."
+- id: dop-codeartifact
+  term: "AWS CodeArtifact"
+  match: ["AWS CodeArtifact", "CodeArtifact"]
+  definition: "A managed repository for software packages such as npm, Maven, PyPI and NuGet. It can also copy packages from public repositories."
+  es: "Repositorio gestionado de paquetes de software."
+- id: dop-image-builder
+  term: "EC2 Image Builder"
+  match: ["EC2 Image Builder", "Image Builder"]
+  definition: "A service that builds, tests and distributes AMIs and container images automatically on a schedule."
+  es: "Servicio que crea y prueba AMIs e imágenes automáticamente."
+- id: dop-cloudformation
+  term: "AWS CloudFormation"
+  match: ["AWS CloudFormation", "CloudFormation"]
+  definition: "The AWS infrastructure as code service. A template describes resources, and CloudFormation creates and updates them as one stack."
+  es: "Servicio de infraestructura como código de AWS."
+- id: dop-change-set
+  term: "CloudFormation change set"
+  match: ["change set", "change sets"]
+  definition: "A preview of what a stack update will add, change, replace or delete. Nothing changes until you execute it."
+  es: "Vista previa de los cambios de un stack."
+- id: dop-stackset
+  term: "CloudFormation StackSets"
+  match: ["StackSet", "StackSets", "stack instances"]
+  definition: "A CloudFormation feature that deploys the same template to many AWS accounts and Regions with one operation."
+  es: "Despliega una plantilla en muchas cuentas y regiones."
+- id: dop-cfn-drift
+  term: "CloudFormation drift"
+  match: ["CloudFormation drift", "stack drift", "drifted"]
+  definition: "A check that finds resources whose real settings are different from the stack template, usually after a manual change."
+  es: "Detección de cambios manuales respecto a la plantilla."
+- id: dop-cdk
+  term: "AWS CDK"
+  match: ["AWS CDK", "CDK", "Cloud Development Kit"]
+  definition: "Cloud Development Kit: define infrastructure in a programming language. It generates CloudFormation templates."
+  es: "Infraestructura definida con un lenguaje de programación."
+- id: dop-sam
+  term: "AWS SAM"
+  match: ["AWS SAM", "Serverless Application Model"]
+  definition: "Serverless Application Model: a short form of CloudFormation for Lambda, APIs and tables, with a CLI to build, test and deploy."
+  es: "Extensión de CloudFormation para aplicaciones serverless."
+- id: dop-service-catalog
+  term: "AWS Service Catalog"
+  match: ["Service Catalog"]
+  definition: "A service where administrators publish approved CloudFormation products that other teams can launch by themselves."
+  es: "Catálogo de productos de infraestructura aprobados."
+- id: dop-control-tower
+  term: "AWS Control Tower"
+  match: ["Control Tower"]
+  definition: "A service that sets up and governs a multi-account AWS environment (a landing zone) with ready-made controls and account creation."
+  es: "Servicio para crear y gobernar un entorno multicuenta."
+- id: dop-appconfig
+  term: "AWS AppConfig"
+  match: ["AWS AppConfig", "AppConfig"]
+  definition: "A part of Systems Manager that releases feature flags and app settings gradually, with validation and automatic rollback."
+  es: "Publica configuración y feature flags de forma gradual."
+- id: dop-ssm-automation
+  term: "Systems Manager Automation"
+  match: ["Systems Manager Automation", "Automation runbook", "Automation runbooks"]
+  definition: "Runs documented steps (runbooks) on AWS resources, for example to restart an instance or fix a wrong setting."
+  es: "Ejecuta runbooks automáticos sobre recursos de AWS."
+- id: dop-patch-manager
+  term: "Systems Manager Patch Manager"
+  match: ["patch baseline", "patch baselines"]
+  definition: "Scans and installs operating system patches on a group of servers, using a patch baseline and a maintenance window."
+  es: "Gestiona parches del sistema operativo."
+- id: dop-state-manager
+  term: "Systems Manager State Manager"
+  match: ["State Manager"]
+  definition: "Keeps servers in a defined state by running an SSM document again on a schedule, for example to keep an agent installed."
+  es: "Mantiene los servidores en un estado definido."
+- id: dop-opscenter
+  term: "Systems Manager OpsCenter"
+  match: ["OpsCenter", "OpsItem", "OpsItems"]
+  definition: "A place to see, investigate and resolve operational problems (OpsItems) with related data and runbooks."
+  es: "Lugar central para investigar problemas operativos."
+- id: dop-blue-green
+  term: "Blue/green deployment"
+  match: ["blue/green", "blue/green deployment", "blue/green deployments"]
+  definition: "The new version (green) runs next to the old one (blue). Traffic moves to green, and it can move back quickly if there is a problem."
+  es: "Dos entornos en paralelo y cambio de tráfico entre ellos."
+- id: dop-lifecycle-hook
+  term: "Auto Scaling lifecycle hook"
+  match: ["lifecycle hook", "lifecycle hooks"]
+  definition: "Pauses an instance when it starts or ends, so you can run a custom action first, such as installing software or saving logs."
+  es: "Pausa una instancia al arrancar o terminar para ejecutar una acción."
+- id: dop-warm-pool
+  term: "Auto Scaling warm pool"
+  match: ["warm pool", "warm pools"]
+  definition: "A group of instances that are already initialized and wait next to an Auto Scaling group, so scale-out is faster."
+  es: "Instancias preparadas para escalar más rápido."
+- id: dop-metric-filter
+  term: "CloudWatch metric filter"
+  match: ["metric filter", "metric filters"]
+  definition: "A rule on a log group that counts matching log lines and publishes the number as a CloudWatch metric."
+  es: "Convierte líneas de log en una métrica."
+- id: dop-subscription-filter
+  term: "CloudWatch Logs subscription filter"
+  match: ["subscription filter", "subscription filters"]
+  definition: "Sends matching log events in near real time to Lambda, Kinesis Data Streams, Amazon Data Firehose or OpenSearch Service."
+  es: "Envía logs casi en tiempo real a otro servicio."
+- id: dop-composite-alarm
+  term: "CloudWatch composite alarm"
+  match: ["composite alarm", "composite alarms"]
+  definition: "An alarm based on the state of other alarms, with AND, OR and NOT. It reduces the number of notifications."
+  es: "Alarma que combina otras alarmas."
+- id: dop-logs-insights
+  term: "CloudWatch Logs Insights"
+  match: ["Logs Insights"]
+  definition: "An interactive query tool to search and analyze log data in CloudWatch Logs."
+  es: "Herramienta de consultas sobre logs."
+- id: dop-synthetics
+  term: "CloudWatch Synthetics"
+  match: ["CloudWatch Synthetics", "Synthetics canary"]
+  definition: "Runs scripts on a schedule that act like a user and check that a website or an API works."
+  es: "Scripts que simulan usuarios para comprobar un servicio."
+- id: dop-xray
+  term: "AWS X-Ray"
+  match: ["AWS X-Ray", "X-Ray"]
+  definition: "Follows requests through a distributed application and shows a map with latency and errors for each service."
+  es: "Trazas distribuidas de las peticiones."
+- id: dop-health
+  term: "AWS Health"
+  match: ["AWS Health"]
+  definition: "Shows AWS service events and planned changes that affect your account. It sends these events to EventBridge."
+  es: "Avisos de AWS que afectan a tu cuenta."
+- id: dop-security-hub
+  term: "AWS Security Hub"
+  match: ["AWS Security Hub", "Security Hub"]
+  definition: "Collects security findings from AWS services and accounts in one place and checks them against security standards."
+  es: "Reúne los hallazgos de seguridad en un solo lugar."
+- id: dop-detective
+  term: "Amazon Detective"
+  match: ["Amazon Detective"]
+  definition: "Helps you investigate a security finding by connecting log data in graphs that show who did what and when."
+  es: "Ayuda a investigar hallazgos de seguridad."
+- id: dop-permissions-boundary
+  term: "Permissions boundary"
+  match: ["permissions boundary", "permissions boundaries"]
+  definition: "A managed policy that sets the maximum permissions an IAM user or role can have. It does not give permissions by itself."
+  es: "Límite máximo de permisos de un usuario o rol."
+- id: dop-abac
+  term: "Attribute-based access control (ABAC)"
+  match: ["ABAC", "attribute-based access control"]
+  definition: "Permissions based on tags: for example, a person can manage a resource only if their project tag matches the resource's tag."
+  es: "Control de acceso basado en etiquetas."
+- id: dop-access-analyzer
+  term: "IAM Access Analyzer"
+  match: ["IAM Access Analyzer", "Access Analyzer"]
+  definition: "Finds resources shared outside your account, finds unused access, and checks or generates IAM policies."
+  es: "Detecta accesos externos o no usados."
+- id: dop-config-rule
+  term: "AWS Config rule"
+  match: ["AWS Config rule", "AWS Config rules", "conformance pack", "conformance packs"]
+  definition: "A check that marks resources as compliant or noncompliant. It can start automatic remediation with a runbook."
+  es: "Regla que evalúa si un recurso cumple."
+- id: dop-fis
+  term: "AWS Fault Injection Service"
+  match: ["AWS FIS", "Fault Injection Service"]
+  definition: "Runs controlled experiments that cause failures, such as stopping instances, to test how resilient a system is."
+  es: "Provoca fallos controlados para probar la resiliencia."
+- id: dop-rcp
+  term: "Resource control policy (RCP)"
+  match: ["resource control policy", "resource control policies", "RCP", "RCPs"]
+  definition: "An AWS Organizations policy that sets the maximum permissions on resources (such as S3 buckets) in member accounts, also for people outside the organization."
+  es: "Política que limita el acceso a los recursos de toda la organización."
+- id: dop-firewall-manager
+  term: "AWS Firewall Manager"
+  match: ["Firewall Manager"]
+  definition: "Applies the same firewall rules (AWS WAF, security groups, Network Firewall) to all accounts of an organization, also to new resources."
+  es: "Aplica reglas de firewall en toda la organización."
+- id: dop-network-firewall
+  term: "AWS Network Firewall"
+  match: ["Network Firewall"]
+  definition: "A managed firewall for VPC traffic. It can allow or block connections by IP address, port, protocol or domain name."
+  es: "Firewall gestionado para el tráfico de una VPC."
+- id: dop-capacity-provider
+  term: "ECS capacity provider"
+  match: ["capacity provider", "capacity providers"]
+  definition: "Connects an ECS cluster to its compute capacity. With managed scaling, ECS adds or removes EC2 instances for the tasks that need to run."
+  es: "Vincula un clúster de ECS con su capacidad y la escala."
+- id: dop-metric-stream
+  term: "CloudWatch metric stream"
+  match: ["metric stream", "metric streams"]
+  definition: "Sends CloudWatch metrics continuously, in near real time, to Amazon Data Firehose and from there to S3 or a monitoring tool."
+  es: "Envía métricas de CloudWatch de forma continua."
+- id: dop-zonal-shift
+  term: "Zonal shift"
+  match: ["zonal shift"]
+  definition: "Moves traffic away from one Availability Zone for a limited time when that zone has a problem."
+  es: "Desvía temporalmente el tráfico de una zona de disponibilidad."
+- id: dop-circuit-breaker
+  term: "ECS deployment circuit breaker"
+  match: ["deployment circuit breaker"]
+  definition: "Stops an ECS rolling update when the new tasks cannot become healthy. It can also return to the last good version."
+  es: "Detiene un despliegue de ECS fallido y puede revertirlo."

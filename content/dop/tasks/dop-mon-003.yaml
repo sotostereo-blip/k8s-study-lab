@@ -1,0 +1,35 @@
+id: dop-mon-003
+title: Set log retention on many log groups
+domain: monitoring
+difficulty: 1
+minutes: 7
+environment: aws-devops
+setup: |
+  for s in api auth cart email search; do aws logs create-log-group --log-group-name /dop-prod/$s; done
+  aws logs put-retention-policy --log-group-name /dop-prod/auth --retention-in-days 7
+  aws logs create-log-group --log-group-name /dop-audit/cloudtrail
+  aws logs put-retention-policy --log-group-name /dop-audit/cloudtrail --retention-in-days 365
+task: |
+  Most log groups keep their logs forever, and the bill grows every month.
+
+  - Set a retention of **30 days** on **every** log group whose name starts with `/dop-prod/`.
+    One of them has a wrong retention today.
+  - Do **not** change `/dop-audit/cloudtrail`: the auditors need 365 days.
+
+  Tip: use a loop. In a real account there can be hundreds of log groups.
+checks:
+  - name: 'All five `/dop-prod/` log groups keep logs for 30 days'
+    run: |
+      aws logs describe-log-groups --log-group-name-prefix /dop-prod/ | jq -e '
+        (.logGroups | length) >= 5 and all(.logGroups[]; .retentionInDays == 30)' >/dev/null
+  - name: 'The audit log group still keeps logs for 365 days'
+    run: |
+      aws logs describe-log-groups --log-group-name-prefix /dop-audit/cloudtrail | jq -e '.logGroups[0].retentionInDays == 365' >/dev/null
+    guard: true
+solution: |
+  for g in $(aws logs describe-log-groups --log-group-name-prefix /dop-prod/ --query 'logGroups[].logGroupName' --output text); do
+    aws logs put-retention-policy --log-group-name "$g" --retention-in-days 30
+  done
+  aws logs describe-log-groups --query 'logGroups[].[logGroupName,retentionInDays]' --output table
+docs:
+  - https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html

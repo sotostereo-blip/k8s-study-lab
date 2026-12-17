@@ -1,0 +1,72 @@
+id: dop-inc-002
+title: Do not lose events when a target fails
+domain: incident
+difficulty: 3
+minutes: 12
+environment: aws-devops
+setup: |
+  aws events create-event-bus --name dop-security >/dev/null
+  aws sqs create-queue --queue-name dop-remediation >/dev/null
+  aws sqs create-queue --queue-name dop-remediation-failed >/dev/null
+  aws events put-rule --event-bus-name dop-security --name dop-public-bucket --event-pattern '{"source":["dop.scanner"],"detail-type":["Public Bucket Found"]}' >/dev/null
+  aws events put-targets --event-bus-name dop-security --rule dop-public-bucket --targets 'Id=remediation,Arn=arn:aws:sqs:us-east-1:000000000000:dop-remediation' >/dev/null
+task: |
+  On the event bus `dop-security`, the rule `dop-public-bucket` sends security events to the SQS queue
+  `dop-remediation`. Last week the target was not available for some time, and the events were lost.
+
+  Change the **existing target** (ID `remediation`) of the rule:
+
+  - EventBridge retries for at most **1 hour** (3600 seconds) and at most **10** times.
+  - Events that still fail go to the **dead-letter queue** `dop-remediation-failed`.
+  - Add a queue policy to `dop-remediation-failed` that lets the service `events.amazonaws.com` send messages
+    (`sqs:SendMessage`), but only for the rule `dop-public-bucket` (use the condition key `aws:SourceArn`).
+checks:
+  - name: 'The target retries for 1 hour and at most 10 times'
+    run: |
+      aws events list-targets-by-rule --event-bus-name dop-security --rule dop-public-bucket | jq -e '(.Targets | length) == 1 and
+        (.Targets[0] | .Id == "remediation" and .RetryPolicy.MaximumEventAgeInSeconds == 3600 and .RetryPolicy.MaximumRetryAttempts == 10)' >/dev/null
+  - name: 'Failed events go to the queue `dop-remediation-failed`'
+    run: |
+      aws events list-targets-by-rule --event-bus-name dop-security --rule dop-public-bucket | jq -e '
+        any(.Targets[]; .Id == "remediation" and .DeadLetterConfig.Arn == "arn:aws:sqs:us-east-1:000000000000:dop-remediation-failed")' >/dev/null
+  - name: 'The queue policy lets only this rule send messages'
+    run: |
+      u=$(aws sqs get-queue-url --queue-name dop-remediation-failed --query QueueUrl --output text)
+      rule=$(aws events describe-rule --event-bus-name dop-security --name dop-public-bucket --query Arn --output text)
+      aws sqs get-queue-attributes --queue-url "$u" --attribute-names Policy --output json | jq -e --arg rule "$rule" '
+        .Attributes.Policy | fromjson | [.Statement] | flatten | map(select(.Effect == "Allow"))
+        | length > 0 and all(.[]; .Principal.Service == "events.amazonaws.com"
+            and ([.Action] | flatten | all(.[]; ascii_downcase == "sqs:sendmessage"))
+            and ([.Condition[]? | to_entries[] | select(.key | ascii_downcase == "aws:sourcearn") | .value] | flatten) == [$rule])' >/dev/null
+  - name: 'The target is still the queue `dop-remediation`'
+    run: |
+      aws events list-targets-by-rule --event-bus-name dop-security --rule dop-public-bucket |
+        jq -e 'any(.Targets[]; .Arn == "arn:aws:sqs:us-east-1:000000000000:dop-remediation")' >/dev/null
+    guard: true
+solution: |
+  cat > /tmp/targets.json <<'JSON'
+  [{
+    "Id": "remediation",
+    "Arn": "arn:aws:sqs:us-east-1:000000000000:dop-remediation",
+    "RetryPolicy": { "MaximumEventAgeInSeconds": 3600, "MaximumRetryAttempts": 10 },
+    "DeadLetterConfig": { "Arn": "arn:aws:sqs:us-east-1:000000000000:dop-remediation-failed" }
+  }]
+  JSON
+  # The same target ID replaces the old target
+  aws events put-targets --event-bus-name dop-security --rule dop-public-bucket --targets file:///tmp/targets.json
+  rule=$(aws events describe-rule --event-bus-name dop-security --name dop-public-bucket --query Arn --output text)
+  url=$(aws sqs get-queue-url --queue-name dop-remediation-failed --query QueueUrl --output text)
+  jq -n --arg rule "$rule" '{Policy: ({
+    Version: "2012-10-17",
+    Statement: [{
+      Effect: "Allow",
+      Principal: {Service: "events.amazonaws.com"},
+      Action: "sqs:SendMessage",
+      Resource: "arn:aws:sqs:us-east-1:000000000000:dop-remediation-failed",
+      Condition: {ArnEquals: {"aws:SourceArn": $rule}}
+    }]} | tojson)}' > /tmp/dlq-policy.json
+  aws sqs set-queue-attributes --queue-url "$url" --attributes file:///tmp/dlq-policy.json
+  # The queue dop-remediation needs a similar policy in a real account.
+docs:
+  - https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html
+  - https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html

@@ -1,0 +1,87 @@
+id: dop-inc-001
+title: Notify the team when a pipeline fails
+domain: incident
+difficulty: 2
+minutes: 12
+environment: aws-devops
+setup: |
+  t=$(aws sns create-topic --name dop-pipeline-alerts --query TopicArn --output text)
+  aws sqs create-queue --queue-name dop-pipeline-inbox >/dev/null
+  aws sns subscribe --topic-arn "$t" --protocol sqs --notification-endpoint arn:aws:sqs:us-east-1:000000000000:dop-pipeline-inbox --attributes RawMessageDelivery=true >/dev/null
+  cat > /root/dop-pipeline-event.json <<'JSON'
+  {
+    "version": "0",
+    "source": "aws.codepipeline",
+    "detail-type": "CodePipeline Pipeline Execution State Change",
+    "account": "000000000000",
+    "region": "us-east-1",
+    "resources": ["arn:aws:codepipeline:us-east-1:000000000000:shop-release"],
+    "detail": { "pipeline": "shop-release", "execution-id": "01234567-0123-0123-0123-012345678901", "state": "FAILED", "version": 3 }
+  }
+  JSON
+task: |
+  The team wants a message when the pipeline `shop-release` fails. AWS CodePipeline sends an event to the
+  **default** EventBridge bus every time a pipeline changes state. There is an example event in
+  `/root/dop-pipeline-event.json`.
+
+  - Create an EventBridge rule called `dop-pipeline-failed` on the default bus. It must match only events from CodePipeline
+    where the pipeline `shop-release` goes to the state `FAILED`.
+  - The target is the SNS topic `dop-pipeline-alerts`.
+  - Give EventBridge (`events.amazonaws.com`) permission to publish to the topic in the **topic policy**.
+
+  The check sends test events and reads the messages from the queue `dop-pipeline-inbox`, which is subscribed to the topic.
+checks:
+  - name: 'A failed run of `shop-release` sends one message, and other events send nothing'
+    run: |
+      id="check-$(date +%s)-$RANDOM"; u=$(aws sqs get-queue-url --queue-name dop-pipeline-inbox --query QueueUrl --output text) || exit 1
+      ev() { jq -nc --arg s "$1" --arg t "$2" --arg p "$3" --arg st "$4" --arg id "$id-$5" \
+        '[{Source:$s,DetailType:$t,Detail:({pipeline:$p,"execution-id":$id,state:$st}|tojson)}]' > /tmp/check-ev.json
+        aws events put-events --entries file:///tmp/check-ev.json >/dev/null; }
+      P="CodePipeline Pipeline Execution State Change"
+      ev aws.codepipeline "$P" shop-release SUCCEEDED succeeded
+      ev aws.codepipeline "$P" other-release FAILED other
+      ev aws.codepipeline "CodePipeline Stage Execution State Change" shop-release FAILED stage
+      ev my.app "$P" shop-release FAILED source
+      ev aws.codepipeline "$P" shop-release FAILED good
+      got=""
+      for i in 1 2 3 4 5 6; do
+        got="$got$(aws sqs receive-message --queue-url "$u" --max-number-of-messages 10 --visibility-timeout 1 --wait-time-seconds 1)"
+      done
+      echo "$got" | grep -q "$id-good" || exit 1
+      if echo "$got" | grep -qE "$id-(succeeded|other|stage|source)"; then exit 1; fi
+  - name: 'The rule `dop-pipeline-failed` is enabled and its target is the topic'
+    run: |
+      [ "$(aws events describe-rule --name dop-pipeline-failed --query State --output text)" = ENABLED ] &&
+        aws events list-targets-by-rule --rule dop-pipeline-failed | jq -e 'any(.Targets[]; .Arn == "arn:aws:sns:us-east-1:000000000000:dop-pipeline-alerts")' >/dev/null
+  - name: 'The topic policy lets EventBridge publish'
+    run: |
+      aws sns get-topic-attributes --topic-arn arn:aws:sns:us-east-1:000000000000:dop-pipeline-alerts --query Attributes.Policy --output text |
+        jq -e '[.Statement] | flatten | any(.[]; .Effect == "Allow" and ((.Principal.Service? // empty) | [.] | flatten | index("events.amazonaws.com") != null)
+          and ([.Action] | flatten | any(.[]; ascii_downcase == "sns:publish")))' >/dev/null
+solution: |
+  topic=arn:aws:sns:us-east-1:000000000000:dop-pipeline-alerts
+  cat > /tmp/pattern.json <<'JSON'
+  {
+    "source": ["aws.codepipeline"],
+    "detail-type": ["CodePipeline Pipeline Execution State Change"],
+    "detail": { "pipeline": ["shop-release"], "state": ["FAILED"] }
+  }
+  JSON
+  aws events put-rule --name dop-pipeline-failed --event-pattern file:///tmp/pattern.json
+  aws events put-targets --rule dop-pipeline-failed --targets "Id=sns,Arn=$topic"
+  cat > /tmp/topic-policy.json <<JSON
+  {
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Sid": "AllowEventBridge",
+      "Effect": "Allow",
+      "Principal": { "Service": "events.amazonaws.com" },
+      "Action": "sns:Publish",
+      "Resource": "$topic"
+    }]
+  }
+  JSON
+  aws sns set-topic-attributes --topic-arn "$topic" --attribute-name Policy --attribute-value file:///tmp/topic-policy.json
+docs:
+  - https://docs.aws.amazon.com/codepipeline/latest/userguide/detect-state-changes-cloudwatch-events.html
+  - https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html

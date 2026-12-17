@@ -1,0 +1,51 @@
+id: dop-sdlc-002
+title: Send 10% of the traffic to a new version with Route 53
+domain: sdlc
+difficulty: 2
+minutes: 8
+environment: aws-devops
+setup: |
+  z=$(aws route53 create-hosted-zone --name dop-shop.example --caller-reference dop-sdlc-002 --query HostedZone.Id --output text)
+  aws route53 change-resource-record-sets --hosted-zone-id "$z" --change-batch '{"Changes":[{"Action":"CREATE","ResourceRecordSet":{"Name":"www.dop-shop.example","Type":"CNAME","SetIdentifier":"blue","Weight":100,"TTL":300,"ResourceRecords":[{"Value":"blue.dop-shop.example"}]}}]}' >/dev/null
+task: |
+  The hosted zone `dop-shop.example` has one **weighted** CNAME record for `www.dop-shop.example`. It has the
+  set identifier `blue` and sends all the traffic to the old version, `blue.dop-shop.example`.
+
+  Start a canary release of the new version, `green.dop-shop.example`:
+
+  - The `blue` record keeps its target and gets **90%** of the traffic.
+  - A second weighted record, with the set identifier `green`, gets **10%** of the traffic.
+  - Use a TTL of **60** seconds on both records, so a rollback reaches users quickly.
+checks:
+  - name: '`www` sends 90% to blue and 10% to green'
+    run: |
+      z=$(aws route53 list-hosted-zones-by-name --dns-name dop-shop.example --query 'HostedZones[0].Id' --output text)
+      aws route53 list-resource-record-sets --hosted-zone-id "$z" | jq -e '
+        [.ResourceRecordSets[] | select(.Name == "www.dop-shop.example." and .Type == "CNAME")] as $r
+        | ($r | length) == 2
+          and any($r[]; .SetIdentifier == "blue" and .Weight > 0 and (.ResourceRecords[0].Value | rtrimstr(".")) == "blue.dop-shop.example")
+          and any($r[]; .SetIdentifier == "green" and .Weight > 0 and (.ResourceRecords[0].Value | rtrimstr(".")) == "green.dop-shop.example")
+          and (($r[] | select(.SetIdentifier == "blue") | .Weight) == 9 * ($r[] | select(.SetIdentifier == "green") | .Weight))' >/dev/null
+  - name: 'Both records have a TTL of 60 seconds'
+    run: |
+      z=$(aws route53 list-hosted-zones-by-name --dns-name dop-shop.example --query 'HostedZones[0].Id' --output text)
+      aws route53 list-resource-record-sets --hosted-zone-id "$z" | jq -e '
+        [.ResourceRecordSets[] | select(.Name == "www.dop-shop.example.")] | length == 2 and all(.[]; .TTL == 60)' >/dev/null
+solution: |
+  z=$(aws route53 list-hosted-zones-by-name --dns-name dop-shop.example --query 'HostedZones[0].Id' --output text)
+  cat > /tmp/canary.json <<'JSON'
+  {
+    "Changes": [
+      { "Action": "UPSERT", "ResourceRecordSet": {
+          "Name": "www.dop-shop.example", "Type": "CNAME", "SetIdentifier": "blue", "Weight": 90, "TTL": 60,
+          "ResourceRecords": [{ "Value": "blue.dop-shop.example" }] } },
+      { "Action": "UPSERT", "ResourceRecordSet": {
+          "Name": "www.dop-shop.example", "Type": "CNAME", "SetIdentifier": "green", "Weight": 10, "TTL": 60,
+          "ResourceRecords": [{ "Value": "green.dop-shop.example" }] } }
+    ]
+  }
+  JSON
+  aws route53 change-resource-record-sets --hosted-zone-id "$z" --change-batch file:///tmp/canary.json
+  # Traffic share = weight of the record / sum of all weights. To roll back, set green to 0.
+docs:
+  - https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-weighted.html

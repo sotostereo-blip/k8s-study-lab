@@ -125,6 +125,7 @@ sh scripts/build_labs.sh single-node linux   # or only some (names: ls labs/envs
 | `vault` | Vault Associate |
 | `ansible` | RHCE (Ansible) |
 | `aws` | AWS SAA-C03 |
+| `aws-devops` | AWS DevOps Professional DOP-C02 |
 
 ## 6. (Optional) Smoke-test one lab
 

@@ -1,0 +1,51 @@
+id: dop-mon-002
+title: Reduce alert noise with a composite alarm
+domain: monitoring
+difficulty: 2
+minutes: 10
+environment: aws-devops
+setup: |
+  aws sns create-topic --name dop-web-oncall >/dev/null
+  aws cloudwatch put-metric-alarm --alarm-name dop-web-cpu-high --namespace Dop/Web --metric-name CPU --statistic Average --period 60 --evaluation-periods 5 --threshold 85 --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:us-east-1:000000000000:dop-web-oncall
+  aws cloudwatch put-metric-alarm --alarm-name dop-web-latency-high --namespace Dop/Web --metric-name Latency --extended-statistic p95 --period 60 --evaluation-periods 5 --threshold 2 --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:us-east-1:000000000000:dop-web-oncall
+task: |
+  Two metric alarms, `dop-web-cpu-high` and `dop-web-latency-high`, notify the on-call engineer through the SNS
+  topic `dop-web-oncall`. High CPU alone is not a problem for users, so the team gets too many messages.
+
+  - Create a **composite alarm** called `dop-web-degraded`. It must be in ALARM only when **both** metric alarms are in ALARM.
+  - Only the composite alarm notifies the topic `dop-web-oncall`.
+  - Keep both metric alarms with the same metric, threshold and periods, but **without** alarm actions.
+checks:
+  - name: 'The composite alarm needs both metric alarms'
+    run: |
+      aws cloudwatch describe-alarms --alarm-types CompositeAlarm --alarm-names dop-web-degraded | jq -e 'any(.CompositeAlarms[];
+        (.AlarmRule | gsub("[\\s\"'"'"']"; "")) as $r
+        | $r == "ALARM(dop-web-cpu-high)ANDALARM(dop-web-latency-high)" or $r == "ALARM(dop-web-latency-high)ANDALARM(dop-web-cpu-high)")' >/dev/null
+  - name: 'The composite alarm notifies the on-call topic'
+    run: |
+      aws cloudwatch describe-alarms --alarm-types CompositeAlarm --alarm-names dop-web-degraded |
+        jq -e 'any(.CompositeAlarms[]; .ActionsEnabled and (.AlarmActions | index("arn:aws:sns:us-east-1:000000000000:dop-web-oncall") != null))' >/dev/null
+  - name: 'The two metric alarms have no alarm actions'
+    run: |
+      aws cloudwatch describe-alarms --alarm-types MetricAlarm --alarm-names dop-web-cpu-high dop-web-latency-high | jq -e '
+        (.MetricAlarms | length) == 2 and all(.MetricAlarms[]; .AlarmActions == [])' >/dev/null
+  - name: 'The two metric alarms keep their thresholds and periods'
+    run: |
+      aws cloudwatch describe-alarms --alarm-types MetricAlarm --alarm-names dop-web-cpu-high dop-web-latency-high | jq -e '
+        any(.MetricAlarms[]; .MetricName == "CPU" and .Threshold == 85 and .EvaluationPeriods == 5 and .Period == 60)
+        and any(.MetricAlarms[]; .MetricName == "Latency" and .ExtendedStatistic == "p95" and .Threshold == 2 and .EvaluationPeriods == 5 and .Period == 60)' >/dev/null
+    guard: true
+solution: |
+  # put-metric-alarm replaces the whole alarm, so repeat every setting and leave out --alarm-actions
+  aws cloudwatch put-metric-alarm --alarm-name dop-web-cpu-high --namespace Dop/Web --metric-name CPU \
+    --statistic Average --period 60 --evaluation-periods 5 --threshold 85 \
+    --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
+  aws cloudwatch put-metric-alarm --alarm-name dop-web-latency-high --namespace Dop/Web --metric-name Latency \
+    --extended-statistic p95 --period 60 --evaluation-periods 5 --threshold 2 \
+    --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
+  aws cloudwatch put-composite-alarm --alarm-name dop-web-degraded \
+    --alarm-rule 'ALARM("dop-web-cpu-high") AND ALARM("dop-web-latency-high")' \
+    --alarm-actions arn:aws:sns:us-east-1:000000000000:dop-web-oncall
+docs:
+  - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html
+  - https://docs.aws.amazon.com/cli/latest/reference/cloudwatch/put-composite-alarm.html

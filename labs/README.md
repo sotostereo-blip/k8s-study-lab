@@ -18,7 +18,7 @@ labs/
 ├── toolbox-prometheus/, prometheus-apps/   # promtool, amtool; demo apps and an alert webhook (PCA)
 ├── argocd-k3s/, argocd-toolbox/, argocd-git/  # k3s with Argo images preloaded, argocd/argo CLIs, Git server (CAPA)
 ├── istio-k3s/, istio-toolbox/  # k3s with Istio 1.31 images preloaded; istioctl and the lab-app test apps (ICA)
-├── toolbox-aws/          # AWS CLI for LocalStack (AWS SAA)
+├── toolbox-aws/          # AWS CLI for LocalStack (AWS SAA, AWS DevOps)
 ├── toolbox-vault/        # vault CLI 1.19, psql; initializes and unseals the Vault server at start (Vault)
 └── envs/
     ├── single-node/      # k3s v1.37: controlplane only            (CKA, CKAD)
@@ -32,6 +32,7 @@ labs/
     ├── istio/            # k3s v1.37 + Istio 1.31 + a web server outside the cluster (ICA)
     ├── terraform/        # LocalStack (free AWS emulator) + terraform (Terraform labs)
     ├── aws/              # LocalStack with 13 AWS services + AWS CLI (AWS SAA)
+    ├── aws-devops/       # The same + CloudFormation and Route 53 (AWS DevOps Professional)
     ├── vault/            # Vault 1.19 server (Shamir, file storage) + PostgreSQL 17 (Vault Associate)
     ├── linux/            # two Ubuntu servers with systemd and SSH (LFCS)
     ├── docker/           # Docker Engine 29 (dind) + local registry (DCA)

@@ -29,6 +29,7 @@ Everything runs on your machine with Docker. No account, no cloud costs, your pr
 | **CAPA** — Certified Argo Project Associate | 100 questions | 16 tasks + mock exam (Argo CD, Rollouts, Workflows, Events) |
 | **PCA** — Prometheus Certified Associate | 100 questions | 22 tasks + mock exam (Prometheus, Alertmanager, Grafana, exporters) |
 | **AWS SAA-C03** — Solutions Architect Associate | 150 questions | 12 tasks + mock exam (AWS CLI + LocalStack) |
+| **AWS DOP-C02** — DevOps Engineer Professional | 90 questions | 15 tasks + mock exam (AWS CLI + LocalStack with CloudFormation) |
 | **AZ-104** — Microsoft Azure Administrator | 70 questions | — |
 | **ACE** — Google Cloud Associate Cloud Engineer | 65 questions | — |
 | **DevOps job interviews in English** | 135 interview questions | mock interviews, useful phrases |
@@ -113,7 +114,7 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
   - **Real exam conditions**: no glossary, translation or listening (the real exam is only in English).
   - **DOMC** (Docker DCA): about 3 of every 4 questions show their options one at a time; you answer
     YES or NO to each, cannot go back, and the question can end early, like the real DCA exam.
-  - **ESL +30 minutes** (AWS SAA): the extra time AWS gives when English is not your first language
+  - **ESL +30 minutes** (AWS SAA and DevOps): the extra time AWS gives when English is not your first language
     (you must request it in your AWS Certification account before booking).
 - **Hands-on labs**: choose a task and a real environment starts in Docker with a terminal
   **inside the browser** — a Kubernetes 1.37 cluster (k3s; 1 node, 2 nodes, with the Gateway API, with API
@@ -121,7 +122,7 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
   Actions, a Prometheus stack, or Terraform / the AWS CLI with LocalStack, a free local AWS emulator. Solve it,
   press *Check my work*, and the app inspects the real state. Every task was verified on a real
   environment (fails before, passes after the solution). See [labs/README.md](labs/README.md).
-- **Lab mock exams** (CKA, CKAD, CKS, LFCS, RHCE, DCA, GH-200, CAPA, PCA, AWS): 5, 10 or 15 tasks in one lab environment with one countdown,
+- **Lab mock exams** (CKA, CKAD, CKS, LFCS, RHCE, DCA, GH-200, CAPA, PCA, AWS SAA, AWS DevOps): 5, 10 or 15 tasks in one lab environment with one countdown,
   graded at the end with partial credit, plus a full review with solutions. For CKA, CKAD, CKS and LFCS the
   mock exam lists **what the real exam allows** (only kubernetes.io/docs and a few other sites; LFCS: no
   websites, only man pages and /usr/share), has a notes box, and can hide the English helpers.
@@ -169,6 +170,7 @@ Requirements, Windows (WSL 2) and Linux notes, a lab smoke test and troubleshoot
 | CAPA | ~60 multiple choice | 90 min | 250, 1 free retake | — | 2 years |
 | PCA | ~60 multiple choice | 90 min | 250, 1 free retake | — | 2 years |
 | AWS SAA-C03 | 65 multiple choice | 130 min | 150, no retake | — | 3 years |
+| AWS DOP-C02 | 75 multiple choice | 180 min | 300, no retake | — | 3 years |
 | AZ-104 | ~40-60 mixed types | 100 min | by country (165 in the US), no retake | — | 1 year (free renewal) |
 | ACE | 50-60 multiple choice | 2 h | 125 + tax, no retake | — | 3 years |
 
@@ -267,7 +269,7 @@ Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## En español
 
 Entorno de estudio local y gratuito para certificaciones Cloud / DevOps (KCNA, CKA, CKAD, CKS, LFCS,
-Terraform, Vault, Istio, Docker DCA, GitHub Actions, Argo, Prometheus, AWS SAA, Azure AZ-104, Google Cloud ACE) con preguntas, simulacros, labs reales en
+Terraform, Vault, Istio, Docker DCA, GitHub Actions, Argo, Prometheus, AWS SAA, AWS DevOps Professional, Azure AZ-104, Google Cloud ACE) con preguntas, simulacros, labs reales en
 el navegador y entrevistas de trabajo. El contenido está en inglés simple, con ayuda en español a pedido.
 Para instalarlo necesitas Docker Desktop y ejecutar los comandos de **Quick start**, o pedirle a tu
 asistente de IA que siga [INSTALL.md](INSTALL.md) (puedes pegarle el prompt de arriba).

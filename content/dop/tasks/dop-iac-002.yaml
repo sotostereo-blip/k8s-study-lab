@@ -1,0 +1,71 @@
+id: dop-iac-002
+title: Update a stack with a reviewed change set
+domain: iac
+difficulty: 2
+minutes: 10
+environment: aws-devops
+setup: |
+  cat > /root/dop-billing.yaml <<'YAML'
+  AWSTemplateFormatVersion: "2010-09-09"
+  Description: Billing service
+  Parameters:
+    MaxRetries:
+      Type: Number
+      Default: 3
+  Resources:
+    MaxRetriesSetting:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: /dop-billing/max-retries
+        Type: String
+        Value: !Ref MaxRetries
+    BillingTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: dop-billing
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions: [{ AttributeName: id, AttributeType: S }]
+        KeySchema: [{ AttributeName: id, KeyType: HASH }]
+  YAML
+  aws cloudformation create-stack --stack-name dop-billing --template-body file:///root/dop-billing.yaml >/dev/null
+  aws cloudformation wait stack-create-complete --stack-name dop-billing
+  aws dynamodb put-item --table-name dop-billing --item '{"id":{"S":"invoice-1"}}'
+task: |
+  The stack `dop-billing` runs in production. Its template is `/root/dop-billing.yaml`. The team does not
+  allow direct updates: every change must be reviewed in a **change set** first.
+
+  - Change the template so that CloudFormation **keeps** the table `BillingTable` if someone deletes the
+    stack or removes the table from the template.
+  - Create a change set called `max-retries-5` with the new template. It must also set the parameter
+    `MaxRetries` to **5**.
+  - Check that no resource is replaced, then **execute** the change set.
+checks:
+  - name: 'The change set `max-retries-5` was executed and the stack is in `UPDATE_COMPLETE`'
+    run: |
+      [ "$(aws cloudformation describe-change-set --stack-name dop-billing --change-set-name max-retries-5 --query ExecutionStatus --output text)" = EXECUTE_COMPLETE ] &&
+        [ "$(aws cloudformation describe-stacks --stack-name dop-billing --query 'Stacks[0].StackStatus' --output text)" = UPDATE_COMPLETE ]
+  - name: 'The setting `/dop-billing/max-retries` is 5 and comes from the stack parameter'
+    run: |
+      [ "$(aws ssm get-parameter --name /dop-billing/max-retries --query Parameter.Value --output text)" = 5 ] &&
+        [ "$(aws cloudformation describe-stacks --stack-name dop-billing --query "Stacks[0].Parameters[?ParameterKey=='MaxRetries'].ParameterValue" --output text)" = 5 ]
+  - name: 'The deployed template keeps the table when it is deleted from the stack'
+    run: |
+      out=$(aws cloudformation get-template --stack-name dop-billing --query TemplateBody --output text)
+      echo "$out" | awk '/^  BillingTable:/{t=1;next} /^  [A-Za-z]/{t=0} /^[A-Za-z]/{t=0} t' | grep -qE '^ +"?DeletionPolicy"?: *"?(Retain|RetainExceptOnCreate)"?'
+  - name: 'The table still has its data'
+    run: |
+      aws dynamodb get-item --table-name dop-billing --key '{"id":{"S":"invoice-1"}}' | jq -e '.Item.id.S == "invoice-1"' >/dev/null
+    guard: true
+solution: |
+  sed -i '/Type: AWS::DynamoDB::Table/a\    DeletionPolicy: Retain\n    UpdateReplacePolicy: Retain' /root/dop-billing.yaml
+  aws cloudformation create-change-set --stack-name dop-billing --change-set-name max-retries-5 \
+    --template-body file:///root/dop-billing.yaml \
+    --parameters ParameterKey=MaxRetries,ParameterValue=5
+  aws cloudformation wait change-set-create-complete --stack-name dop-billing --change-set-name max-retries-5
+  # Review: Action is Modify and Replacement is False
+  aws cloudformation describe-change-set --stack-name dop-billing --change-set-name max-retries-5 --query Changes
+  aws cloudformation execute-change-set --stack-name dop-billing --change-set-name max-retries-5
+  aws cloudformation wait stack-update-complete --stack-name dop-billing
+docs:
+  - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html
+  - https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html

@@ -45,6 +45,7 @@
 - [x] Argo CAPA: 100 questions + 14 labs (Argo CD, Rollouts, Workflows) + mock exam
 - [x] Prometheus PCA: 100 questions + 19 labs (Prometheus, Alertmanager, exporters) + mock exam
 - [x] AWS SAA-C03: 150 questions + 12 AWS CLI labs on LocalStack + mock exam
+- [x] AWS DevOps Engineer Professional DOP-C02: 90 questions + 15 AWS CLI labs on LocalStack (CloudFormation, Route 53, EventBridge) + mock exam
 - [x] LFCS storage labs with LVM and swap (LVM devices file + `lab-teardown`, so nothing stays in the shared kernel)
 - [x] Argo Events labs (JetStream EventBus, webhook EventSource, Sensor that submits a Workflow)
 - [x] GH-200 OIDC lab (workflow permissions + IAM trust policy tested with example tokens; Gitea cannot issue OIDC tokens)

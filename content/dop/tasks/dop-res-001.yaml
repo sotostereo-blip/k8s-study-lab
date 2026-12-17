@@ -1,0 +1,62 @@
+id: dop-res-001
+title: DNS failover to a second Region with Route 53
+domain: resilient
+difficulty: 3
+minutes: 12
+environment: aws-devops
+setup: |
+  z=$(aws route53 create-hosted-zone --name dop-bank.example --caller-reference dop-res-001 --query HostedZone.Id --output text)
+  aws route53 change-resource-record-sets --hosted-zone-id "$z" --change-batch '{"Changes":[{"Action":"CREATE","ResourceRecordSet":{"Name":"api.dop-bank.example","Type":"CNAME","TTL":300,"ResourceRecords":[{"Value":"api-us-east-1.dop-bank.example"}]}}]}' >/dev/null
+task: |
+  The name `api.dop-bank.example` is a simple CNAME record to the API in the main Region. The company also runs
+  a standby API in a second Region. Change the hosted zone `dop-bank.example` so that DNS fails over automatically:
+
+  - Create a Route 53 **health check** for `api-us-east-1.dop-bank.example`: protocol `HTTPS`, port `443`, path
+    `/health`, every **10** seconds, unhealthy after **2** failures.
+  - Replace the simple record with two **failover** CNAME records with a TTL of **60** seconds:
+    the **primary** points to `api-us-east-1.dop-bank.example` and uses the health check, and the
+    **secondary** points to `api-eu-west-1.dop-bank.example`.
+checks:
+  - name: 'A health check tests `/health` on the main Region over HTTPS'
+    run: |
+      aws route53 list-health-checks | jq -e 'any(.HealthChecks[].HealthCheckConfig;
+        .FullyQualifiedDomainName == "api-us-east-1.dop-bank.example" and .Type == "HTTPS" and .Port == 443
+        and .ResourcePath == "/health" and .RequestInterval == 10 and .FailureThreshold == 2)' >/dev/null
+  - name: 'The primary failover record uses this health check'
+    run: |
+      z=$(aws route53 list-hosted-zones-by-name --dns-name dop-bank.example --query 'HostedZones[0].Id' --output text)
+      ids=$(aws route53 list-health-checks | jq -c '[.HealthChecks[] | select(.HealthCheckConfig.FullyQualifiedDomainName == "api-us-east-1.dop-bank.example") | .Id]')
+      aws route53 list-resource-record-sets --hosted-zone-id "$z" | jq -e --argjson ids "$ids" 'any(.ResourceRecordSets[];
+        .Name == "api.dop-bank.example." and .Failover == "PRIMARY" and .TTL == 60
+        and (.ResourceRecords[0].Value | rtrimstr(".")) == "api-us-east-1.dop-bank.example"
+        and (.HealthCheckId as $h | $ids | index($h) != null))' >/dev/null
+  - name: 'The secondary failover record points to the second Region'
+    run: |
+      z=$(aws route53 list-hosted-zones-by-name --dns-name dop-bank.example --query 'HostedZones[0].Id' --output text)
+      aws route53 list-resource-record-sets --hosted-zone-id "$z" | jq -e '
+        [.ResourceRecordSets[] | select(.Name == "api.dop-bank.example.")] | length == 2
+          and any(.[]; .Failover == "SECONDARY" and .TTL == 60 and (.ResourceRecords[0].Value | rtrimstr(".")) == "api-eu-west-1.dop-bank.example")' >/dev/null
+solution: |
+  z=$(aws route53 list-hosted-zones-by-name --dns-name dop-bank.example --query 'HostedZones[0].Id' --output text)
+  hc=$(aws route53 create-health-check --caller-reference "bank-$(date +%s)" --health-check-config \
+    '{"Type":"HTTPS","Port":443,"FullyQualifiedDomainName":"api-us-east-1.dop-bank.example","ResourcePath":"/health","RequestInterval":10,"FailureThreshold":2}' \
+    --query HealthCheck.Id --output text)
+  cat > /tmp/failover.json <<JSON
+  {
+    "Changes": [
+      { "Action": "DELETE", "ResourceRecordSet": { "Name": "api.dop-bank.example", "Type": "CNAME", "TTL": 300,
+          "ResourceRecords": [{ "Value": "api-us-east-1.dop-bank.example" }] } },
+      { "Action": "CREATE", "ResourceRecordSet": { "Name": "api.dop-bank.example", "Type": "CNAME", "TTL": 60,
+          "SetIdentifier": "primary", "Failover": "PRIMARY", "HealthCheckId": "$hc",
+          "ResourceRecords": [{ "Value": "api-us-east-1.dop-bank.example" }] } },
+      { "Action": "CREATE", "ResourceRecordSet": { "Name": "api.dop-bank.example", "Type": "CNAME", "TTL": 60,
+          "SetIdentifier": "secondary", "Failover": "SECONDARY",
+          "ResourceRecords": [{ "Value": "api-eu-west-1.dop-bank.example" }] } }
+    ]
+  }
+  JSON
+  aws route53 change-resource-record-sets --hosted-zone-id "$z" --change-batch file:///tmp/failover.json
+  # A simple record and failover records cannot have the same name, so the old record goes first.
+docs:
+  - https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-failover.html
+  - https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-creating-values.html

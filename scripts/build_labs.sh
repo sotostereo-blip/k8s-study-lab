@@ -11,7 +11,7 @@
 set -e
 cd "$(dirname "$0")/.."
 REG="${LAB_IMAGE_REGISTRY-ghcr.io/sotostereo-blip/k8s-study-lab}"
-envs="${*:-single-node two-node secure-node cks-node argocd istio linux docker gitea prometheus terraform aws vault ansible}"
+envs="${*:-single-node two-node secure-node cks-node argocd istio linux docker gitea prometheus terraform aws aws-devops vault ansible}"
 for e in $envs; do
   f="labs/envs/$e/compose.yaml"
   [ -f "$f" ] || { echo "unknown environment: $e (see labs/envs/)"; exit 1; }

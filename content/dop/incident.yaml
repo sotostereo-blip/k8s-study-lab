@@ -1,0 +1,327 @@
+domain: incident
+questions:
+  - id: dop-inc-001
+    difficulty: 2
+    type: single
+    question: "A company has 90 AWS accounts in AWS Organizations. The operations team works in its own member account. It wants one automated process that opens a ticket for every AWS Health event of any account. The team does not want to deploy resources in all accounts or work in the management account. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Use a StackSet to create an EventBridge rule in every account that forwards AWS Health events"
+        why: "This can send the events to one place, but it deploys and maintains a rule in all 90 accounts. The team does not want that."
+      - id: b
+        text: "Make the team account a delegated administrator for AWS Health, and add one EventBridge rule there"
+      - id: c
+        text: "Create an organization trail in AWS CloudTrail and start the process when a Health API call is logged"
+        why: "CloudTrail records API calls made by users and services. AWS Health events about your resources are not API calls in the trail."
+      - id: d
+        text: "Subscribe the ticket system to the public RSS feeds of the AWS Health Dashboard for all Regions used"
+        why: "The public feeds show only general service status. They do not include events for specific accounts, such as scheduled maintenance."
+    answer: [b]
+    explanation: |
+      With organizational view turned on, AWS Health collects the events of all accounts in the organization.
+      The management account or a delegated administrator then gets one feed of these events in EventBridge.
+      A single rule in the operations account can start the ticket process.
+      The management account stays restricted, and the other accounts need no resources.
+    docs:
+      - https://docs.aws.amazon.com/health/latest/ug/aggregating-health-events.html
+      - https://docs.aws.amazon.com/health/latest/ug/register-a-delegated-administrator.html
+    glossary: [dop-health, aws-eventbridge, aws-organizations]
+
+  - id: dop-inc-002
+    difficulty: 3
+    type: multiple
+    question: "A company wants to process EC2 state-change events from all accounts of its organization in one operations account. The events must go to a custom Amazon EventBridge event bus in that account. New accounts in the organization must be allowed to send events without a change in the operations account. What should a DevOps engineer do? (Choose two.)"
+    options:
+      - id: a
+        text: "Add a resource-based policy to the central event bus that allows the organization ID"
+      - id: b
+        text: "Add a rule in the operations account that reads the default bus of every other account"
+        why: "A rule only receives events from the event bus it belongs to. The sending account must forward its events."
+      - id: c
+        text: "Create an archive on the central event bus and replay it into the other accounts"
+        why: "An archive stores events so that you can send them again to the same event bus. It does not collect events from other accounts."
+      - id: d
+        text: "Create a rule with an IAM role in each account that targets the central event bus"
+      - id: e
+        text: "Create an event bus policy that lists the account ID of each account that sends events"
+        why: "This allows the listed accounts, but someone must edit the policy for every new account. The organization ID includes new accounts automatically."
+    answer: [a, d]
+    explanation: |
+      Cross-account events need a setup on both sides.
+      The receiving event bus needs a resource-based policy, and it can allow a complete organization.
+      Each sending account needs a rule that matches the events and has the central bus as its target.
+      The rule also needs an IAM role that allows it to put events on the bus in the other account.
+    docs:
+      - https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-account.html
+    glossary: [aws-eventbridge, aws-organizations, aws-iam-role]
+
+  - id: dop-inc-003
+    difficulty: 2
+    type: single
+    question: "All Amazon S3 buckets in an account must have versioning turned on. The company wants to find existing and new buckets without versioning, and to fix them without a person. If a fix fails, it must be tried again. The company does not want to write code. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "An EventBridge rule for bucket creation events that starts a custom Lambda function"
+        why: "This reacts only to new buckets, so existing buckets are not found. It also needs custom code."
+      - id: b
+        text: "An organization SCP that denies the creation of S3 buckets that do not have versioning"
+        why: "An SCP only limits which API calls are allowed. It does not find or fix the buckets that already exist."
+      - id: c
+        text: "An AWS Trusted Advisor check for bucket versioning with a weekly email to the owners"
+        why: "Trusted Advisor gives recommendations. A person would still have to read the email and fix every bucket."
+      - id: d
+        text: "An AWS Config managed rule with automatic remediation by an AWS runbook"
+    answer: [d]
+    explanation: |
+      The managed rule `s3-bucket-versioning-enabled` checks every bucket, old and new.
+      AWS Config can start a Systems Manager Automation runbook for each noncompliant resource.
+      The AWS runbook `AWS-ConfigureS3BucketVersioning` turns versioning on, so no code is necessary.
+      You can also set how many times AWS Config tries again when the remediation fails.
+    docs:
+      - https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html
+      - https://docs.aws.amazon.com/config/latest/developerguide/s3-bucket-versioning-enabled.html
+    glossary: [aws-config, dop-config-rule, dop-ssm-automation]
+
+  - id: dop-inc-004
+    difficulty: 3
+    type: single
+    question: "An Amazon EventBridge rule sends order events to an AWS Lambda function. Someone removed the permission that lets EventBridge invoke the function. For three hours, events were lost and the function was never invoked. The team wants to keep every event that cannot be delivered, together with the reason for the failure. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Increase the retry policy of the rule target to 24 hours and 185 attempts"
+        why: "These are already the default values. EventBridge does not retry when the error comes from missing permissions, so it does not help here."
+      - id: b
+        text: "Configure an Amazon SQS dead-letter queue on the Lambda function itself"
+        why: "This queue gets events that the function received but could not process. Here the function was never invoked."
+      - id: c
+        text: "Configure an Amazon SQS dead-letter queue on the target of the EventBridge rule"
+      - id: d
+        text: "Create an EventBridge archive for the event bus with a retention of 30 days"
+        why: "An archive keeps all matching events, also the delivered ones. It does not show which events failed or why."
+    answer: [c]
+    explanation: |
+      EventBridge sends events that it cannot deliver to the dead-letter queue of the rule target.
+      With a missing permission, it sends them there directly, without any retry.
+      Each message has attributes such as the error code, the error message, and the rule and target ARN.
+      After the team repairs the permission, it can process the events from the queue.
+    docs:
+      - https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html
+    glossary: [aws-eventbridge, aws-dlq, aws-sqs, aws-lambda]
+
+  - id: dop-inc-005
+    difficulty: 2
+    type: single
+    question: "An Auto Scaling group replaces EC2 instances that fail their health checks. The operations team cannot find the root cause, because the local log files are deleted with each instance. The team needs a copy of the logs before an instance is terminated, and the group must still replace bad instances automatically. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Add a termination lifecycle hook, and use its event to start a copy of the logs to Amazon S3"
+      - id: b
+        text: "Turn on instance scale-in protection for all instances, and copy the logs to Amazon S3 by hand"
+        why: "Scale-in protection does not stop the replacement of unhealthy instances. Copying the logs by hand is also not a reliable process."
+      - id: c
+        text: "Suspend the ReplaceUnhealthy process of the group, and connect to each bad instance to read the logs"
+        why: "The logs stay available, but the group no longer replaces unhealthy instances. The requirement says that it must."
+      - id: d
+        text: "Create an EventBridge rule for the terminated state of EC2 instances that starts a copy of the logs"
+        why: "When the instance is in the terminated state, it is too late to run a command on it. Nothing holds the instance while the copy runs."
+    answer: [a]
+    explanation: |
+      A termination lifecycle hook puts the instance in the Terminating:Wait state, for one hour by default.
+      Amazon EC2 Auto Scaling sends an event to EventBridge, which can start a Lambda function or an Automation runbook.
+      The runbook copies the logs and then completes the lifecycle action.
+      After that, the instance is terminated, and the group replaces it as usual.
+    docs:
+      - https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html
+      - https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks-overview.html
+    glossary: [aws-auto-scaling, dop-lifecycle-hook, aws-eventbridge]
+
+  - id: dop-inc-006
+    difficulty: 1
+    type: single
+    question: "An operations team gets Amazon CloudWatch alarms by email and often loses track of them. It wants each alarm to create one work item automatically. The item must show the related AWS resources, and engineers must be able to start Automation runbooks from it. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Send the alarms to AWS Security Hub and work on them as security findings"
+        why: "Security Hub collects security findings and compliance checks. It is not a tool for operational alarms such as high CPU."
+      - id: b
+        text: "Configure the alarms to create OpsItems in AWS Systems Manager OpsCenter"
+      - id: c
+        text: "Show all the alarms on one shared CloudWatch dashboard for the team"
+        why: "A dashboard shows the current state of the alarms. It does not create work items that engineers can follow and close."
+      - id: d
+        text: "Send the alarms to an Amazon SQS queue that the engineers read in turn"
+        why: "A queue stores messages. It has no view of related resources and cannot start runbooks for the engineers."
+    answer: [b]
+    explanation: |
+      OpsCenter, a part of AWS Systems Manager, manages operational work items called OpsItems.
+      A CloudWatch alarm can create an OpsItem when it goes into the ALARM state.
+      The OpsItem shows related resources and similar items, and engineers can run Automation runbooks from it.
+      A deduplication string stops one alarm from creating many open OpsItems.
+    docs:
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/OpsCenter.html
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/OpsCenter-create-OpsItems-from-CloudWatch-Alarms.html
+    glossary: [dop-opscenter, aws-cloudwatch, dop-ssm-automation]
+
+  - id: dop-inc-007
+    difficulty: 2
+    type: single
+    question: "The creation of a large AWS CloudFormation stack takes 40 minutes. It fails at one EC2 instance near the end, and CloudFormation then deletes all resources, also the instance with the useful logs. The engineer wants to study the failed instance, fix the template, and continue without creating everything again. What should the engineer do?"
+    options:
+      - id: a
+        text: "Add a DeletionPolicy of Retain to the EC2 instance and create the stack again"
+        why: "This setting is only for the one resource that has it. All other resources are still deleted, so the engineer must create them again."
+      - id: b
+        text: "Turn on termination protection for the stack before the stack is created again"
+        why: "Termination protection stops users from deleting the stack. It does not stop the rollback after a failed creation."
+      - id: c
+        text: "Create a change set first and check it for errors before the stack is created"
+        why: "A change set shows which resources will be created or changed. It does not find errors that happen inside an instance at boot time."
+      - id: d
+        text: "Create the stack again and preserve successfully provisioned resources"
+    answer: [d]
+    explanation: |
+      By default, CloudFormation rolls back and deletes the resources when a stack creation fails.
+      With the option to preserve successfully provisioned resources, the stack stops in CREATE_FAILED.
+      The engineer can connect to the failed instance and read logs such as the cfn-init and cloud-init logs.
+      Then the engineer can retry, update the stack with a fixed template, or roll back.
+    docs:
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-failure-options.html
+      - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html
+    glossary: [dop-cloudformation, aws-ec2]
+
+  - id: dop-inc-008
+    difficulty: 3
+    type: single
+    question: "Amazon ECS tasks on AWS Fargate (platform version 1.4.0) run in private subnets with no NAT gateway. The VPC has interface endpoints for ecr.api, ecr.dkr and CloudWatch Logs. New tasks stop with CannotPullContainerError and a timeout. The IAM roles and the security groups of the endpoints are correct. What is the most likely fix?"
+    options:
+      - id: a
+        text: "Add an Amazon S3 gateway endpoint to the route tables of the private subnets"
+      - id: b
+        text: "Add an interface endpoint for the Amazon ECS control plane to the private subnets"
+        why: "The tasks already start and try to pull the image. The missing connection is to the place where the image layers are stored."
+      - id: c
+        text: "Add the ECR pull actions to the task role that the application container uses"
+        why: "The task execution role pulls the image, not the task role. A permission problem would also give an access error, not a timeout."
+      - id: d
+        text: "Increase the health check grace period of the ECS service to 10 minutes"
+        why: "The grace period delays load balancer health checks after a task starts. These tasks fail before any container runs."
+    answer: [a]
+    explanation: |
+      To pull an image, the task gets the manifest from Amazon ECR and then downloads the layers from Amazon S3.
+      The two ECR interface endpoints cover only the first part.
+      With no NAT gateway, the download from S3 has no network path, so it ends with a timeout.
+      An S3 gateway endpoint in the route tables of the subnets gives the tasks a private path to the layers.
+    docs:
+      - https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html
+      - https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_cannot_pull_image.html
+    glossary: [aws-ecs, aws-fargate, aws-ecr, aws-vpc-endpoint]
+
+  - id: dop-inc-009
+    difficulty: 3
+    type: single
+    question: "An Amazon EKS cluster runs many small Pods on Nitro-based Linux nodes. New Pods do not start, because the nodes have no free IP addresses to assign. The nodes use only 30% of their CPU and memory, and the subnets have large free address blocks. The company does not want to pay for more nodes. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Add a secondary CIDR block to the VPC and use custom networking for the Pods"
+        why: "This helps when the subnets have no free addresses. Here the subnets have space, and the limit is the number of addresses per node."
+      - id: b
+        text: "Install the Cluster Autoscaler so that the cluster adds nodes for pending Pods"
+        why: "New nodes bring new addresses, but the company would pay for more nodes while the current ones are almost empty."
+      - id: c
+        text: "Turn on prefix delegation in the VPC CNI plugin and raise the maximum Pods per node"
+      - id: d
+        text: "Lower the CPU and memory requests of the Pods so that more Pods fit on each node"
+        why: "The nodes already have free CPU and memory. Smaller requests do not give a node more IP addresses."
+    answer: [c]
+    explanation: |
+      With the VPC CNI plugin, every Pod needs an IP address from a network interface of its node.
+      Each instance type has a limit of interfaces and addresses, so small Pods can use all addresses first.
+      Prefix delegation assigns /28 blocks to the interfaces instead of single addresses.
+      The maximum number of Pods per node must also go up, and AWS recommends new node groups for the change.
+    docs:
+      - https://docs.aws.amazon.com/eks/latest/userguide/cni-increase-ip-addresses.html
+      - https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html
+    glossary: [aws-eks, aws-subnet, aws-cidr]
+
+  - id: dop-inc-010
+    difficulty: 3
+    type: multiple
+    question: "An AWS Lambda function reads batches from an Amazon Kinesis data stream with the default error settings. One bad record makes the function fail, and all newer records in the same shard wait for hours. Good records must be processed soon. The complete data of a failed batch must be kept for analysis. What should a DevOps engineer configure on the event source mapping? (Choose two.)"
+    options:
+      - id: a
+        text: "A higher parallelization factor, so that more batches of the shard run at the same time"
+        why: "This increases speed when the function works. Records with the same partition key still wait behind the bad record, which is retried until it expires."
+      - id: b
+        text: "A limited number of retry attempts, with the option to split the batch when the function fails"
+      - id: c
+        text: "An on-failure destination that sends information about the failed records to an Amazon SNS topic"
+        why: "For SNS and SQS destinations, Lambda sends only metadata about the batch. The record data could expire in the stream before the analysis."
+      - id: d
+        text: "A starting position of LATEST, so that the function reads only the newest records of the stream"
+        why: "The starting position is used when the mapping is created. Starting again at LATEST would also skip the good records that wait."
+      - id: e
+        text: "An on-failure destination that sends the failed invocation records to an Amazon S3 bucket"
+    answer: [b, e]
+    explanation: |
+      By default, Lambda retries a failed batch from Kinesis until the records expire, and the shard is blocked.
+      A retry limit lets Lambda continue with the next records.
+      BisectBatchOnFunctionError splits a failed batch in two, so the bad record is separated from the good ones.
+      An S3 on-failure destination gets the metadata and the entire invocation record. SNS and SQS get only metadata.
+    docs:
+      - https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html
+      - https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-parameters.html
+    glossary: [aws-lambda, aws-kinesis, aws-s3]
+
+  - id: dop-inc-011
+    difficulty: 2
+    type: single
+    question: "After some night deployments, the login page of a website fails, but the team learns about it only when customers arrive in the morning. The team wants to test the complete login process every 5 minutes, also when there are no visitors. For each failure it needs a screenshot and a trace that shows which backend service caused it. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Add the Amazon CloudWatch RUM web client to the login page and turn on X-Ray tracing"
+        why: "RUM collects data from the sessions of real users. With no visitors at night, there is no data."
+      - id: b
+        text: "Create an Amazon CloudWatch Synthetics canary with a browser script and X-Ray active tracing"
+      - id: c
+        text: "Create an Amazon Route 53 health check with string matching on the address of the login page"
+        why: "This checks one HTTP response from outside. It cannot complete a login, take a screenshot, or give a trace."
+      - id: d
+        text: "Create a CloudWatch alarm on the 5XX errors of the load balancer and store its access logs"
+        why: "This alarm needs real requests, and there are none at night. Access logs also have no screenshots or traces."
+    answer: [b]
+    explanation: |
+      A Synthetics canary is a script that runs on a schedule and does the same steps as a user.
+      It does not need real visitors, so it finds problems at night.
+      Browser canaries can save screenshots of the pages.
+      With active tracing, the canary appears on the X-Ray trace map, and the trace shows the slow or failed service.
+    docs:
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries.html
+      - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_tracing.html
+    glossary: [dop-synthetics, dop-xray, aws-cloudwatch]
+
+  - id: dop-inc-012
+    difficulty: 2
+    type: single
+    question: "A company manages 300 EC2 instances with AWS Systems Manager. Administrators sometimes change the configuration of a monitoring agent by hand during an incident and forget to change it back. The standard configuration must return within 30 minutes. New instances with the same tag must also get it automatically. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Use Run Command to apply the configuration to all instances with the tag after each incident"
+        why: "Run Command runs once when someone starts it. It does not correct later changes or include new instances automatically."
+      - id: b
+        text: "Create a Patch Manager patch baseline for the agent and scan the instances every 30 minutes"
+        why: "Patch baselines decide which patches are approved for installation. They do not manage the configuration files of an agent."
+      - id: c
+        text: "Add the configuration to the user data of the launch template and start new instances"
+        why: "User data normally runs only at the first boot. It does not correct changes that are made later on a running instance."
+      - id: d
+        text: "Create a State Manager association that targets the tag and runs every 30 minutes"
+    answer: [d]
+    explanation: |
+      State Manager keeps managed nodes in a state that you define.
+      An association connects an SSM document, its parameters, the targets and a schedule.
+      Every 30 minutes the association applies the standard configuration again and removes manual changes.
+      It also runs when a new node with the tag comes online for the first time.
+    docs:
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-about.html
+      - https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-state.html
+    glossary: [dop-state-manager, aws-systems-manager, aws-ec2]

@@ -1,0 +1,59 @@
+id: dop-sec-002
+title: Secure the cross-account role of a deployment pipeline
+domain: security
+difficulty: 3
+minutes: 12
+environment: aws-devops
+setup: |
+  aws iam create-role --role-name dop-deploy-prod --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"*"},"Action":"sts:AssumeRole"}]}' >/dev/null
+  aws iam put-role-policy --role-name dop-deploy-prod --policy-name deploy --policy-document '{"Version":"2012-10-17","Statement":[{"Sid":"Deploy","Effect":"Allow","Action":["cloudformation:CreateChangeSet","cloudformation:DescribeChangeSet","cloudformation:ExecuteChangeSet","cloudformation:DescribeStacks"],"Resource":"arn:aws:cloudformation:us-east-1:000000000000:stack/shop-*"},{"Sid":"Pass","Effect":"Allow","Action":"iam:PassRole","Resource":"*"}]}'
+task: |
+  A pipeline in the tools account `111122223333` deploys to this (production) account with the role
+  `dop-deploy-prod`. A review found two problems: **anyone** can assume the role, and the role can pass
+  **any** IAM role to AWS services.
+
+  - Trust policy: only the role `arn:aws:iam::111122223333:role/shop-pipeline` can assume `dop-deploy-prod`.
+  - Inline policy `deploy`: allow `iam:PassRole` only for the role `arn:aws:iam::000000000000:role/shop-cfn-execution`, and only
+    when it is passed to `cloudformation.amazonaws.com` (condition key `iam:PassedToService`).
+  - Keep the CloudFormation permissions as they are.
+checks:
+  - name: 'Only the pipeline role of the tools account can assume the role'
+    run: |
+      aws iam get-role --role-name dop-deploy-prod | jq -e '[.Role.AssumeRolePolicyDocument.Statement] | flatten
+        | map(select(.Effect == "Allow")) | length > 0 and all(.[]; ([.Principal.AWS] | flatten) == ["arn:aws:iam::111122223333:role/shop-pipeline"]
+            and (.Principal | keys) == ["AWS"] and ([.Action] | flatten) == ["sts:AssumeRole"])' >/dev/null
+  - name: 'The role can pass only `shop-cfn-execution`, and only to CloudFormation'
+    run: |
+      aws iam get-role-policy --role-name dop-deploy-prod --policy-name deploy | jq -e '[.PolicyDocument.Statement] | flatten
+        | map(select(.Effect == "Allow" and ([.Action] | flatten | any(.[]; ascii_downcase | . == "iam:passrole" or . == "iam:*" or . == "*"))))
+        | length > 0 and all(.[]; ([.Action] | flatten | map(ascii_downcase)) == ["iam:passrole"]
+            and ([.Resource] | flatten) == ["arn:aws:iam::000000000000:role/shop-cfn-execution"]
+            and ([.Condition[]? | to_entries[] | select(.key | ascii_downcase == "iam:passedtoservice") | .value] | flatten) == ["cloudformation.amazonaws.com"])' >/dev/null
+  - name: 'The CloudFormation permissions did not change'
+    run: |
+      aws iam get-role-policy --role-name dop-deploy-prod --policy-name deploy | jq -e '[.PolicyDocument.Statement] | flatten
+        | map(select([.Action] | flatten | any(.[]; startswith("cloudformation:"))))
+        | ([.[].Action] | flatten | sort) == ["cloudformation:CreateChangeSet","cloudformation:DescribeChangeSet","cloudformation:DescribeStacks","cloudformation:ExecuteChangeSet"]
+          and all(.[]; ([.Resource] | flatten) == ["arn:aws:cloudformation:us-east-1:000000000000:stack/shop-*"])' >/dev/null
+    guard: true
+solution: |
+  cat > /tmp/trust.json <<'JSON'
+  {
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::111122223333:role/shop-pipeline" },
+      "Action": "sts:AssumeRole"
+    }]
+  }
+  JSON
+  aws iam update-assume-role-policy --role-name dop-deploy-prod --policy-document file:///tmp/trust.json
+  aws iam get-role-policy --role-name dop-deploy-prod --policy-name deploy --query PolicyDocument --output json |
+    jq '(.Statement[] | select(.Sid == "Pass")) |= (
+          .Resource = "arn:aws:iam::000000000000:role/shop-cfn-execution"
+          | .Condition = {StringEquals: {"iam:PassedToService": "cloudformation.amazonaws.com"}})' > /tmp/deploy.json
+  aws iam put-role-policy --role-name dop-deploy-prod --policy-name deploy --policy-document file:///tmp/deploy.json
+  # In the tools account, the pipeline role also needs sts:AssumeRole on arn:aws:iam::000000000000:role/dop-deploy-prod.
+docs:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html
+  - https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html

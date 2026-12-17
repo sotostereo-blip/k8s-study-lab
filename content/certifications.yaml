@@ -412,6 +412,33 @@ certifications:
         - Non-native English speakers can ask for 30 extra minutes (ESL +30) before booking.
       checked: "2026-11"
       url: https://aws.amazon.com/certification/certified-solutions-architect-associate/
+  - id: dop
+    name: AWS Certified DevOps Engineer - Professional (DOP-C02)
+    short: AWS DevOps
+    area: Cloud
+    after: [saa]   # suggested study order (not required)
+    exam: dop
+    track: dop
+    description: Multiple choice scenario questions on pipelines, infrastructure as code, resilience, monitoring, incidents and security, plus hands-on AWS CLI labs on LocalStack (a free local AWS emulator).
+    official:
+      provider: Amazon Web Services (Pearson VUE)
+      format: Multiple choice and multiple answer, online with a proctor or at a test center
+      questions: 75 questions (65 count for your score, 10 are unscored test questions)
+      minutes: 180
+      passing: 750 out of 1000 (official scaled score)
+      cost: USD 300
+      includes:
+        - No free retake. You wait 14 days and pay again.
+        - After you pass, you get a 50% discount voucher for your next AWS exam.
+      prerequisites: None (AWS recommends 2 or more years of experience provisioning, operating and managing AWS environments)
+      valid: 3 years
+      valid_years: 3
+      renewal: Pass the latest version of the same exam again.
+      notes:
+        - If you have passed another AWS exam, use its 50% voucher here. The price goes from USD 300 to USD 150.
+        - Non-native English speakers can ask for 30 extra minutes (ESL +30) before booking.
+      checked: "2026-12"
+      url: https://aws.amazon.com/certification/certified-devops-engineer-professional/
   - id: az104
     name: Microsoft Azure Administrator (AZ-104)
     short: AZ-104

@@ -1,0 +1,404 @@
+domain: security
+questions:
+  - id: dop-sec-001
+    difficulty: 3
+    type: single
+    question: "Engineers sign in to 20 AWS accounts through AWS IAM Identity Center. Each engineer may start and stop only the EC2 instances of their own team. Teams are created and changed every week, and the directory already stores the team name of each user. All instances have a Team tag. Which solution needs the LEAST maintenance?"
+    options:
+      - id: a
+        text: "Create one permission set for each team, with a policy that lists the instance IDs of that team"
+        why: "The policies must be updated for every new instance, and each new team needs a new permission set. This is a lot of maintenance."
+      - id: b
+        text: "Create one IAM role for each team in every account, and let the engineers assume the right role"
+        why: "Every new team means 20 new roles with their own policies. The work grows with each change of the teams."
+      - id: c
+        text: "Pass the team name as an attribute for access control, and compare aws:PrincipalTag/Team with the instance tag"
+      - id: d
+        text: "Attach an SCP that allows ec2:StartInstances and ec2:StopInstances only for instances that have a Team tag"
+        why: "An SCP grants no permissions, it only sets a limit. This condition also does not check that the tag is the team of the user."
+    answer: [c]
+    explanation: |
+      This is attribute-based access control (ABAC).
+      IAM Identity Center can send user attributes to the accounts as session tags.
+      One policy compares aws:PrincipalTag/Team with the Team tag of the instance, so a user can act only on matching instances.
+      New teams need only the right attribute and tag. No policy or permission set has to change.
+    docs:
+      - https://docs.aws.amazon.com/singlesignon/latest/userguide/attributesforaccesscontrol.html
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction_attribute-based-access-control.html
+    glossary: [dop-abac, aws-identity-center]
+
+  - id: dop-sec-002
+    difficulty: 3
+    type: multiple
+    question: "A platform team lets application teams create IAM roles from their own pipelines. No created role may ever have more permissions than the managed policy AppBoundary. Application teams must not find a way around this limit. Which two controls should be in the IAM policy of the pipeline roles? (Choose two.)"
+    options:
+      - id: a
+        text: "Allow iam:CreateRole only for role names that start with the name of the application team"
+        why: "A name rule keeps the roles tidy. It does not limit the permissions that a created role can have."
+      - id: b
+        text: "Allow creating roles and changing their policies only if iam:PermissionsBoundary is the ARN of AppBoundary"
+      - id: c
+        text: "Allow iam:AttachRolePolicy only when the AppBoundary policy is the policy that is attached to the role"
+        why: "As an attached policy, AppBoundary grants permissions instead of limiting them. An inline policy could still add more access."
+      - id: d
+        text: "Allow iam:PassRole only when the role is passed to the Lambda or Amazon EC2 service"
+        why: "This controls which services can receive a role. It does not limit what the role itself is allowed to do."
+      - id: e
+        text: "Deny removing the permissions boundary from a role, and deny any change to the AppBoundary policy"
+    answer: [b, e]
+    explanation: |
+      A permissions boundary sets the maximum permissions that identity-based policies can give to a role.
+      The condition key iam:PermissionsBoundary forces the pipeline to set the correct boundary on every role.
+      The limit is safe only if the pipeline cannot remove the boundary or edit the boundary policy.
+      For this reason, the documentation example for delegation also denies these two kinds of action.
+    docs:
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
+    glossary: [dop-permissions-boundary, aws-iam-role, aws-iam-policy]
+
+  - id: dop-sec-003
+    difficulty: 3
+    type: single
+    question: "Teams in many member accounts write their own S3 bucket policies. An audit found policies that give access to specific AWS accounts outside the organization. The security team must block access by outside principals to all buckets in the member accounts, also when a team writes a wrong bucket policy. Which solution meets this requirement centrally?"
+    options:
+      - id: a
+        text: "Attach a resource control policy (RCP) that denies S3 actions when aws:PrincipalOrgID is not the organization"
+      - id: b
+        text: "Attach a service control policy (SCP) that denies S3 actions when aws:PrincipalOrgID is not the organization"
+        why: "An SCP limits only the principals of the member accounts. It does not apply to outside principals that a bucket policy allows."
+      - id: c
+        text: "Turn on S3 Block Public Access for all the member accounts with a policy of the organization"
+        why: "Block Public Access stops policies that make a bucket public. A policy that names one specific outside account is not a public policy."
+      - id: d
+        text: "Create an IAM Access Analyzer external access analyzer with the organization as the zone of trust"
+        why: "The analyzer finds buckets that are shared with outside principals. It reports the problem, but it does not block the access."
+    answer: [a]
+    explanation: |
+      A resource control policy sets the maximum permissions for resources in the member accounts.
+      It applies to every principal that uses the resource, including principals from outside the organization.
+      An SCP works the other way: it limits the principals that belong to the member accounts.
+      In a real policy, an exception such as aws:PrincipalIsAWSService is also needed, so AWS services can still use the buckets.
+    docs:
+      - https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_data-perimeters.html
+    glossary: [aws-organizations, aws-scp, aws-bucket-policy]
+
+  - id: dop-sec-004
+    difficulty: 2
+    type: single
+    question: "Build servers in a company data center upload artifacts to Amazon S3. Today they use access keys of an IAM user, and the keys are stored on disk. A new rule forbids long-term AWS credentials. Each server already has an X.509 certificate from the private certificate authority (CA) of the company. Which solution meets the rule with the LEAST change?"
+    options:
+      - id: a
+        text: "Store the access keys in AWS Secrets Manager and rotate them every day with a Lambda function"
+        why: "The keys would change often, but they are still IAM user access keys. The servers also need credentials to read the secret."
+      - id: b
+        text: "Create a user for each server in an Amazon Cognito user pool and store the passwords on the servers"
+        why: "This replaces one stored secret with another one. A user pool is for the sign-in of application users and does not use the certificates."
+      - id: c
+        text: "Import the server certificates into AWS Certificate Manager and attach an IAM role to each certificate"
+        why: "ACM manages certificates for services such as load balancers. An IAM role cannot be attached to a certificate in ACM."
+      - id: d
+        text: "Register the CA as a trust anchor in IAM Roles Anywhere and let the servers get role credentials"
+    answer: [d]
+    explanation: |
+      IAM Roles Anywhere gives temporary AWS credentials to workloads that run outside AWS.
+      The company registers its CA as a trust anchor, so AWS trusts the certificates of that CA.
+      Each server uses its certificate to get short-lived credentials for an IAM role.
+      No access keys are stored on the servers, and the certificates they already have are used again.
+    docs:
+      - https://docs.aws.amazon.com/rolesanywhere/latest/userguide/introduction.html
+    glossary: [aws-iam-role, certificate-authority]
+
+  - id: dop-sec-005
+    difficulty: 3
+    type: single
+    question: "A busy application reads its database credentials from AWS Secrets Manager. Rotation by a Lambda function uses the single-user strategy. During each rotation, some new connections are denied for a short time. The application needs high availability, and the database allows cloned users. Which change reduces this problem the MOST?"
+    options:
+      - id: a
+        text: "Keep the single-user strategy and rotate the secret more often, in a short night window"
+        why: "Each rotation still has a moment when the old password no longer works. More rotations create more of these moments."
+      - id: b
+        text: "Change to the alternating-users strategy, with superuser credentials in a separate secret"
+      - id: c
+        text: "Keep the single-user strategy and make the application cache the secret for 24 hours"
+        why: "A long cache makes the problem worse. The application would continue to use the old password after the rotation."
+      - id: d
+        text: "Move the credentials to a SecureString parameter in AWS Systems Manager Parameter Store"
+        why: "Parameter Store can encrypt the value, but it has no built-in rotation strategy. The moment of the password change would still be a problem."
+    answer: [b]
+    explanation: |
+      With alternating users, the secret switches between two database users that have the same permissions.
+      The rotation changes the password of the user that is not in use, so the current credentials stay valid.
+      The rotation function needs superuser credentials, in a separate secret, to clone the user.
+      With a single user, there is a short time when the database has the new password but the secret does not.
+    docs:
+      - https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html
+      - https://docs.aws.amazon.com/secretsmanager/latest/userguide/tutorials_rotation-alternating.html
+    glossary: [aws-secrets-manager, aws-lambda]
+
+  - id: dop-sec-006
+    difficulty: 2
+    type: single
+    question: "A company runs containers from Amazon ECR and many EC2 instances. Images are scanned one time, when they are pushed. Last month a new CVE was published, and images that were already in production were not checked again. The security team wants new vulnerabilities to be found in both the images in use and the instances, with no scan servers to manage. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Keep ECR basic scanning on push, and start a manual scan of every image each month"
+        why: "A new CVE could stay unknown for weeks, and someone must start the scans. Basic scanning also covers only images, not EC2 instances."
+      - id: b
+        text: "Turn on Amazon GuardDuty Runtime Monitoring for the containers and the EC2 instances"
+        why: "Runtime Monitoring finds suspicious behavior while a workload runs. It does not list packages that have known vulnerabilities."
+      - id: c
+        text: "Turn on Amazon Macie in the account and send its findings to AWS Security Hub"
+        why: "Macie looks for sensitive data in Amazon S3 buckets. It does not scan images or instances for vulnerable software."
+      - id: d
+        text: "Turn on Amazon Inspector for EC2 and ECR, and use continuous scanning for the images"
+    answer: [d]
+    explanation: |
+      Amazon Inspector is a managed vulnerability scanner for EC2 instances, container images in Amazon ECR and
+      Lambda functions. With continuous scanning (ECR enhanced scanning), it scans the active images again when a new
+      CVE is added to its database, so nobody must push the image again. It stops monitoring images that are not pushed or used for the
+      configured time.
+    docs:
+      - https://docs.aws.amazon.com/inspector/latest/user/scanning-ecr.html
+      - https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced.html
+    glossary: [aws-inspector, aws-ecr, cve]
+
+  - id: dop-sec-007
+    difficulty: 2
+    type: single
+    question: "A company must protect every Application Load Balancer in its organization with the same AWS WAF managed rules. Teams create new load balancers and new accounts every week. Load balancers without protection must be fixed automatically, and teams may still add their own rules. Which solution has the LEAST operational effort?"
+    options:
+      - id: a
+        text: "Use CloudFormation StackSets to create a web ACL in each account and ask teams to associate it"
+        why: "StackSets can create the web ACL in new accounts. Teams must still remember to associate it with every new load balancer."
+      - id: b
+        text: "Use an AWS Config rule in every account that reports load balancers without a web ACL"
+        why: "The rule finds load balancers that are not protected. Without more work it only reports them and does not add the WAF rules."
+      - id: c
+        text: "Use an AWS Firewall Manager policy for AWS WAF with automatic remediation for the organization"
+      - id: d
+        text: "Use an SCP that denies the creation of load balancers in accounts that have no web ACL"
+        why: "SCPs cannot check if a web ACL exists in an account. This would also block teams and not protect the current load balancers."
+    answer: [c]
+    explanation: |
+      AWS Firewall Manager applies AWS WAF policies across the accounts and resources of an organization.
+      It also covers new accounts and new resources that are in the scope of the policy.
+      With automatic remediation, it associates a web ACL with load balancers that do not comply.
+      In the web ACLs that it manages, each account can still add its own rules.
+    docs:
+      - https://docs.aws.amazon.com/waf/latest/developerguide/fms-chapter.html
+      - https://docs.aws.amazon.com/waf/latest/developerguide/waf-policies.html
+    glossary: [aws-waf, aws-alb, aws-organizations]
+
+  - id: dop-sec-008
+    difficulty: 2
+    type: single
+    question: "A company uses AWS Control Tower. All teams deploy with AWS CloudFormation. The security team wants noncompliant resources to be stopped before they are created, with ready-made controls and no custom code. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Enable detective controls on the organizational units that the teams use"
+        why: "Detective controls use AWS Config rules. They find noncompliant resources after they exist and show them on the dashboard."
+      - id: b
+        text: "Enable proactive controls on the organizational units that the teams use"
+      - id: c
+        text: "Run CloudFormation drift detection on every stack after each deployment"
+        why: "Drift detection compares resources with their template after deployment. A bad setting that is in the template is not drift."
+      - id: d
+        text: "Deploy AWS Config rules with automatic remediation in every account"
+        why: "Remediation changes a resource after it was created. The resource already exists with the bad setting for some time."
+    answer: [b]
+    explanation: |
+      Proactive controls check resources before they are deployed.
+      They are implemented with CloudFormation hooks, so they run when a stack creates or updates a resource.
+      If a resource does not comply, the deployment of that resource does not continue.
+      Detective controls and AWS Config rules work only after the resource exists.
+    docs:
+      - https://docs.aws.amazon.com/controltower/latest/controlreference/proactive-controls.html
+      - https://docs.aws.amazon.com/controltower/latest/controlreference/detective-controls.html
+    glossary: [dop-control-tower, dop-cloudformation]
+
+  - id: dop-sec-009
+    difficulty: 2
+    type: single
+    question: "A security team manages AWS Security Hub CSPM for 80 accounts from one administrator account. Findings from three production accounts must always become CRITICAL if their severity is HIGH. Findings with the severity INFORMATIONAL must be suppressed. This must happen automatically for new and updated findings, with no custom code. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Create Security Hub CSPM automation rules in the administrator account for both cases"
+      - id: b
+        text: "Create Security Hub CSPM insights that group the findings by account and by severity"
+        why: "An insight is a saved view of related findings. It helps people to find problems, but it does not change the severity or the status."
+      - id: c
+        text: "Disable the security standards in all accounts that send findings with a low severity"
+        why: "This stops the checks of these standards completely, including the important ones. It also does not raise the severity of any finding."
+      - id: d
+        text: "Send the findings to EventBridge and update each one with a Lambda function"
+        why: "This can work, but the team must write and maintain the function. Security Hub CSPM can already update the findings by itself."
+    answer: [a]
+    explanation: |
+      Automation rules change findings when Security Hub CSPM receives or updates them. A rule has criteria, such as the account ID and the
+      severity, and actions, such as a new severity or the workflow status SUPPRESSED. Only the administrator
+      account can create them, and they also apply to its member accounts. A rule works only in the Region where it was
+      created, so create it in each Region that you use.
+    docs:
+      - https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html
+    glossary: [dop-security-hub]
+
+  - id: dop-sec-010
+    difficulty: 2
+    type: single
+    question: "A company stores petabytes of data in thousands of S3 buckets in many accounts. The security team does not know where sensitive data is. They want a continuous overview of which buckets probably hold sensitive data. Reading every object would cost too much. Which solution meets these requirements with the LEAST effort?"
+    options:
+      - id: a
+        text: "Run a Macie sensitive data discovery job every day on all the objects in all the buckets"
+        why: "A job can analyze all the objects that you choose. Reading petabytes of data this way has the high cost that the team wants to avoid."
+      - id: b
+        text: "Turn on GuardDuty S3 Protection in all the accounts and review its findings every week"
+        why: "S3 Protection looks for suspicious access to S3 data. It does not read the objects to find sensitive data."
+      - id: c
+        text: "Create S3 Inventory reports for all the buckets and search the object names with Athena"
+        why: "Inventory lists object names and properties. A name does not tell you if the content holds sensitive data."
+      - id: d
+        text: "Turn on Macie automated sensitive data discovery from the Macie administrator account"
+    answer: [d]
+    explanation: |
+      Automated sensitive data discovery evaluates the S3 bucket inventory every day.
+      It uses sampling to choose representative objects, so it does not read all the data.
+      The Macie administrator account can do this for the buckets of all the member accounts.
+      The results show where sensitive data probably is, and the team can run a detailed job only on those buckets.
+    docs:
+      - https://docs.aws.amazon.com/macie/latest/user/discovery-asdd.html
+    glossary: [aws-macie, aws-s3]
+
+  - id: dop-sec-011
+    difficulty: 2
+    type: single
+    question: "After an incident, a company found that a script made many times the usual number of write API calls in one account. A normal CloudTrail trail recorded every call, but nobody noticed. The team wants to be told when the rate of API calls or API errors is unusual. They do not know what thresholds to use. What should a DevOps engineer do?"
+    options:
+      - id: a
+        text: "Turn on CloudTrail Insights for the trail and send Insights events to SNS with an EventBridge rule"
+      - id: b
+        text: "Turn on log file validation for the trail and check the digest files every hour with a Lambda function"
+        why: "Validation proves that log files were not changed after delivery. It tells you nothing about the number of API calls."
+      - id: c
+        text: "Send the trail to CloudWatch Logs and create a metric filter and an alarm with a fixed threshold"
+        why: "This can work for a known limit, but the team must choose the threshold. They do not know the right value."
+      - id: d
+        text: "Create AWS Config rules that check all the resources that were changed by write API calls"
+        why: "AWS Config rules check if the settings of a resource comply. They do not measure how many API calls were made."
+    answer: [a]
+    explanation: |
+      CloudTrail Insights learns the normal rate of API calls and API errors, called the baseline.
+      It creates an Insights event when the current rate is clearly different from the baseline.
+      There is no threshold to choose.
+      EventBridge can match these events and notify the team through Amazon SNS. Extra charges apply for Insights.
+    docs:
+      - https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html
+      - https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html
+    glossary: [aws-cloudtrail, aws-eventbridge, aws-sns]
+
+  - id: dop-sec-012
+    difficulty: 3
+    type: single
+    question: "GuardDuty reports UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS for the role of an EC2 instance. The company wants an automatic first response that makes the stolen credentials useless at once. The application must be able to continue when it gets new credentials for the same role. What should the EventBridge rule for this finding start?"
+    options:
+      - id: a
+        text: "A function that deletes the IAM role and its instance profile from the account"
+        why: "The stolen credentials lose their permissions, but the application can no longer get credentials for this role."
+      - id: b
+        text: "A function that stops the EC2 instance and creates a snapshot of its volumes"
+        why: "The thief uses the credentials from another place, and they stay valid until they expire. This also stops the application."
+      - id: c
+        text: "A function that denies all actions to role sessions issued before the current time"
+      - id: d
+        text: "A function that rotates the access keys of all the IAM users in the account"
+        why: "The stolen credentials are temporary credentials of a role. Changing the access keys of IAM users has no effect on them."
+    answer: [c]
+    explanation: |
+      Temporary credentials cannot be deleted, and they stay valid until they expire.
+      To revoke them, add a deny policy to the role with a condition on aws:TokenIssueTime.
+      All sessions issued before that time are denied, including the stolen one.
+      Credentials issued later work normally. The instance gets new ones from the metadata service, so there can be a short interruption.
+    docs:
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html
+      - https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html
+    glossary: [aws-guardduty, aws-sts, aws-eventbridge]
+
+  - id: dop-sec-013
+    difficulty: 3
+    type: single
+    question: "A team keeps its IAM policies in Git and deploys them with a pipeline. The security team has a reference policy with the maximum access that is allowed. The pipeline must fail before deployment if a changed policy gives more access than the reference policy. Which solution meets this requirement with the LEAST custom code?"
+    options:
+      - id: a
+        text: "Create an IAM Access Analyzer unused access analyzer and read its findings in the pipeline"
+        why: "Unused access findings show permissions that existing roles and users do not use. They do not check a new policy before deployment."
+      - id: b
+        text: "Run the IAM Access Analyzer check-no-new-access command with the reference policy in the pipeline"
+      - id: c
+        text: "Run the IAM Access Analyzer validate-policy command for each policy file in the pipeline"
+        why: "Policy validation checks the grammar and AWS best practices. It does not compare the policy with your own reference policy."
+      - id: d
+        text: "Create an AWS Config rule that marks IAM policies with administrator access as noncompliant"
+        why: "The rule works on policies that are already in the account. It also looks only for full administrator access."
+    answer: [b]
+    explanation: |
+      Custom policy checks of IAM Access Analyzer compare a policy with your own security standards.
+      The check for new access compares an updated policy with a reference policy.
+      If the new policy gives access that the reference does not give, the result is a failure, and the pipeline can stop.
+      The check runs on the policy text, so nothing has to be deployed first. Each check has a charge.
+    docs:
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-custom-policy-checks.html
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-checks-validating-policies.html
+    glossary: [dop-access-analyzer, aws-iam-policy, least-privilege]
+
+  - id: dop-sec-014
+    difficulty: 2
+    type: single
+    question: "A company has public AWS Certificate Manager (ACM) certificates that were validated by email. One certificate expired because nobody approved the renewal email. Many load balancers and pipelines use the certificate ARNs. The company can edit its public DNS. Which solution makes renewal automatic with the LEAST change?"
+    options:
+      - id: a
+        text: "Request new certificates with DNS validation and replace the ARNs in all the load balancers"
+        why: "New DNS-validated certificates do renew automatically. But they have new ARNs, so every load balancer and pipeline must be changed."
+      - id: b
+        text: "Buy certificates from another certificate authority and import them into ACM for the load balancers"
+        why: "ACM does not renew imported certificates. The team would have to renew and import them again by hand."
+      - id: c
+        text: "Create an EventBridge rule that warns the team through SNS before a certificate expires"
+        why: "This gives a better reminder, but a person must still approve the renewal. The renewal is not automatic."
+      - id: d
+        text: "Switch the existing certificates to DNS validation and add the CNAME records to the public DNS"
+    answer: [d]
+    explanation: |
+      ACM renews a certificate automatically if it was validated by DNS, is in use, and its CNAME records are still in public DNS.
+      With email validation, the domain owner must approve each renewal.
+      An existing certificate can be switched from email to DNS validation with the UpdateCertificateOptions API.
+      The certificate ARN stays the same, so load balancers and pipelines continue to work.
+    docs:
+      - https://docs.aws.amazon.com/acm/latest/userguide/email-to-dns-migration.html
+      - https://docs.aws.amazon.com/acm/latest/userguide/dns-renewal-validation.html
+    glossary: [aws-acm, aws-alb]
+
+  - id: dop-sec-015
+    difficulty: 3
+    type: single
+    question: "Outbound traffic from 25 VPCs goes through one inspection VPC. Workloads may open HTTPS connections only to a list of approved domain names. All other outbound TCP connections must be dropped, also when malware connects directly to an IP address without a DNS query. Which solution meets these requirements?"
+    options:
+      - id: a
+        text: "Use AWS Network Firewall with a stateful domain allow list, strict rule order and a drop default action"
+      - id: b
+        text: "Use Route 53 Resolver DNS Firewall with an allow list of domains and a rule that blocks all other domains"
+        why: "DNS Firewall filters only DNS queries. A connection that goes directly to an IP address makes no query, so it is not blocked."
+      - id: c
+        text: "Use network ACLs on the inspection subnets that allow port 443 only to the approved IP ranges"
+        why: "Network ACLs work with IP ranges and ports, not with domain names. The addresses behind a domain can change at any time."
+      - id: d
+        text: "Use AWS WAF web ACLs with a rule that matches the host header against the approved domain names"
+        why: "AWS WAF protects web resources such as load balancers from incoming requests. It does not inspect outbound traffic from VPCs."
+    answer: [a]
+    explanation: |
+      AWS Network Firewall inspects the traffic that passes through it in the inspection VPC.
+      For HTTPS, a domain list rule group reads the server name (SNI) in the TLS handshake.
+      With strict rule order and the Drop established default action, connections that match no pass rule are dropped.
+      DNS Firewall is a useful extra layer, but it sees only DNS queries that go through the VPC Resolver.
+    docs:
+      - https://docs.aws.amazon.com/network-firewall/latest/developerguide/stateful-rule-groups-domain-names.html
+      - https://docs.aws.amazon.com/network-firewall/latest/developerguide/suricata-rule-evaluation-order.html
+    glossary: [aws-vpc, defense-in-depth]

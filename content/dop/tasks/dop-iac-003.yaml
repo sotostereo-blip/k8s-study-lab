@@ -1,0 +1,82 @@
+id: dop-iac-003
+title: Use one CloudFormation template for two environments
+domain: iac
+difficulty: 3
+minutes: 15
+environment: aws-devops
+setup: |
+  cat > /root/dop-worker.yaml <<'YAML'
+  AWSTemplateFormatVersion: "2010-09-09"
+  Description: Worker settings (copied by hand for every environment)
+  Resources:
+    BatchSize:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: /dop-worker/dev/batch-size
+        Type: String
+        Value: "10"
+  YAML
+task: |
+  The template `/root/dop-worker.yaml` has fixed values, so the team copies it for every environment.
+  Make it reusable and deploy it **two times**:
+
+  - Add a parameter called `Environment` that accepts only `dev` and `prod`.
+  - The name of the SSM parameter must be `/dop-worker/<environment>/batch-size`.
+  - Its value is **10** in `dev` and **100** in `prod`.
+  - Only in `prod`, the stack also creates an SNS topic called `dop-worker-alerts-prod`. Use a **condition**.
+  - Deploy the stacks `dop-worker-dev` and `dop-worker-prod` from this **same** template.
+checks:
+  - name: 'Both stacks are complete and used the parameter `Environment`'
+    run: |
+      for e in dev prod; do
+        aws cloudformation describe-stacks --stack-name dop-worker-$e | jq -e --arg e "$e" '.Stacks[0]
+          | (.StackStatus == "CREATE_COMPLETE" or .StackStatus == "UPDATE_COMPLETE")
+            and any(.Parameters[]?; .ParameterKey == "Environment" and .ParameterValue == $e)' >/dev/null || exit 1
+      done
+  - name: 'Both stacks use the same template, with allowed values for the parameter'
+    run: |
+      d=$(aws cloudformation get-template --stack-name dop-worker-dev | jq -c .TemplateBody)
+      p=$(aws cloudformation get-template --stack-name dop-worker-prod | jq -c .TemplateBody)
+      [ -n "$d" ] && [ "$d" = "$p" ] && echo "$d" | grep -q AllowedValues
+  - name: 'The batch size is 10 in dev and 100 in prod, and the stacks manage it'
+    run: |
+      for x in dev:10 prod:100; do
+        [ "$(aws ssm get-parameter --name /dop-worker/${x%%:*}/batch-size --query Parameter.Value --output text)" = ${x##*:} ] || exit 1
+        aws cloudformation describe-stack-resources --stack-name dop-worker-${x%%:*} | jq -e 'any(.StackResources[]; .ResourceType == "AWS::SSM::Parameter")' >/dev/null || exit 1
+      done
+  - name: 'Only the prod stack has the topic `dop-worker-alerts-prod`'
+    run: |
+      prod=$(aws cloudformation describe-stack-resources --stack-name dop-worker-prod) || exit 1
+      dev=$(aws cloudformation describe-stack-resources --stack-name dop-worker-dev) || exit 1
+      echo "$prod" | jq -e '[.StackResources[] | select(.ResourceType == "AWS::SNS::Topic") | .PhysicalResourceId] | length == 1 and (.[0] | endswith(":dop-worker-alerts-prod"))' >/dev/null &&
+        echo "$dev" | jq -e '[.StackResources[] | select(.ResourceType == "AWS::SNS::Topic")] | length == 0' >/dev/null
+solution: |
+  cat > /root/dop-worker.yaml <<'YAML'
+  AWSTemplateFormatVersion: "2010-09-09"
+  Description: Worker settings for every environment
+  Parameters:
+    Environment:
+      Type: String
+      AllowedValues: [dev, prod]
+  Conditions:
+    IsProd: !Equals [!Ref Environment, prod]
+  Resources:
+    BatchSize:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: !Sub "/dop-worker/${Environment}/batch-size"
+        Type: String
+        Value: !If [IsProd, "100", "10"]
+    AlertsTopic:
+      Type: AWS::SNS::Topic
+      Condition: IsProd
+      Properties:
+        TopicName: !Sub "dop-worker-alerts-${Environment}"
+  YAML
+  for e in dev prod; do
+    aws cloudformation deploy --stack-name dop-worker-$e --template-file /root/dop-worker.yaml \
+      --parameter-overrides Environment=$e
+  done
+docs:
+  - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/conditions-section-structure.html
+  - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/parameters-section-structure.html

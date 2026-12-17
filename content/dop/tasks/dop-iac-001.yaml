@@ -1,0 +1,64 @@
+id: dop-iac-001
+title: Fix a CloudFormation stack that fails to create
+domain: iac
+difficulty: 2
+minutes: 10
+environment: aws-devops
+setup: |
+  cat > /root/dop-orders.yaml <<'YAML'
+  AWSTemplateFormatVersion: "2010-09-09"
+  Description: Orders service
+  Resources:
+    OrdersQueue:
+      Type: AWS::SQS::Queue
+      Properties:
+        QueueName: dop-orders
+    OrdersBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: DOP_Orders_Files
+        VersioningConfiguration:
+          Status: Enabled
+  Outputs:
+    QueueUrl:
+      Value: !Ref OrdersQueue
+  YAML
+  aws cloudformation create-stack --stack-name dop-orders --template-body file:///root/dop-orders.yaml >/dev/null
+  for i in $(seq 30); do
+    s=$(aws cloudformation describe-stacks --stack-name dop-orders --query 'Stacks[0].StackStatus' --output text)
+    if [ "$s" = ROLLBACK_COMPLETE ]; then break; fi
+    sleep 1
+  done
+task: |
+  The stack `dop-orders` failed to create and it is now in the status `ROLLBACK_COMPLETE`. Its template is
+  `/root/dop-orders.yaml`.
+
+  - Use the **stack events** to find the resource that failed and the reason.
+  - Fix the template. The bucket must be called `dop-orders-files`. Keep versioning on, and keep the queue `dop-orders`.
+  - Deploy the stack again **with the same name**. It must reach `CREATE_COMPLETE`.
+checks:
+  - name: 'The stack `dop-orders` is in `CREATE_COMPLETE`'
+    run: |
+      [ "$(aws cloudformation describe-stacks --stack-name dop-orders --query 'Stacks[0].StackStatus' --output text)" = CREATE_COMPLETE ]
+  - name: 'The stack manages the bucket `dop-orders-files` and the queue `dop-orders`'
+    run: |
+      out=$(aws cloudformation describe-stack-resources --stack-name dop-orders)
+      echo "$out" | jq -e '[.StackResources[].PhysicalResourceId] | any(. == "dop-orders-files") and any(endswith("/dop-orders"))' >/dev/null &&
+        aws sqs get-queue-url --queue-name dop-orders >/dev/null
+  - name: 'The bucket exists and has versioning on'
+    run: |
+      [ "$(aws s3api get-bucket-versioning --bucket dop-orders-files --query Status --output text)" = Enabled ]
+solution: |
+  # 1. Find the first failed resource and the reason
+  aws cloudformation describe-stack-events --stack-name dop-orders \
+    --query 'StackEvents[?contains(ResourceStatus, `FAILED`)].[LogicalResourceId,ResourceStatusReason]' --output text
+  # Bucket names cannot have uppercase letters or underscores.
+  sed -i 's/DOP_Orders_Files/dop-orders-files/' /root/dop-orders.yaml
+  # 2. A stack in ROLLBACK_COMPLETE cannot be updated. Delete it, then create it again.
+  aws cloudformation delete-stack --stack-name dop-orders
+  aws cloudformation wait stack-delete-complete --stack-name dop-orders
+  aws cloudformation create-stack --stack-name dop-orders --template-body file:///root/dop-orders.yaml
+  aws cloudformation wait stack-create-complete --stack-name dop-orders
+docs:
+  - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html
+  - https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html

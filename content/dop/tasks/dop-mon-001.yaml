@@ -1,0 +1,56 @@
+id: dop-mon-001
+title: Alarm on errors in JSON logs
+domain: monitoring
+difficulty: 2
+minutes: 12
+environment: aws-devops
+setup: |
+  aws logs create-log-group --log-group-name /dop/checkout
+  aws logs create-log-stream --log-group-name /dop/checkout --log-stream-name app-1
+  now=$(($(date +%s)*1000))
+  aws logs put-log-events --log-group-name /dop/checkout --log-stream-name app-1 --log-events "[{\"timestamp\":$now,\"message\":\"{\\\"level\\\":\\\"INFO\\\",\\\"msg\\\":\\\"ERROR page opened\\\"}\"},{\"timestamp\":$now,\"message\":\"{\\\"level\\\":\\\"ERROR\\\",\\\"msg\\\":\\\"payment timeout\\\"}\"}]" >/dev/null
+  aws sns create-topic --name dop-checkout-oncall >/dev/null
+task: |
+  The application writes **JSON** logs to the log group `/dop/checkout`, for example
+  `{"level":"ERROR","msg":"payment timeout"}`. Some `INFO` lines also contain the word "ERROR" in the message.
+
+  - Create a metric filter called `checkout-errors` that counts only the events where the field `level` is
+    `ERROR`. Publish the metric `CheckoutErrors` in the namespace `Dop/Checkout`: value **1** for each match and
+    a default value of **0**.
+  - Create the alarm `dop-checkout-errors`: it goes to ALARM when the **sum** of errors is **5 or more** in **2 out
+    of 3** periods of **60** seconds.
+  - Missing data must be treated as **not breaching**.
+  - The alarm notifies the SNS topic `dop-checkout-oncall`.
+checks:
+  - name: 'The metric filter reads the JSON field `level`'
+    run: |
+      aws logs describe-metric-filters --log-group-name /dop/checkout | jq -e 'any(.metricFilters[];
+        .filterName == "checkout-errors" and (.filterPattern | gsub("[\\s()]"; "")) == "{$.level=\"ERROR\"}")' >/dev/null
+  - name: 'The filter publishes `CheckoutErrors` with value 1 and default 0'
+    run: |
+      aws logs describe-metric-filters --log-group-name /dop/checkout | jq -e 'any(.metricFilters[]; .filterName == "checkout-errors"
+        and any(.metricTransformations[]; .metricName == "CheckoutErrors" and .metricNamespace == "Dop/Checkout" and .metricValue == "1" and .defaultValue == 0))' >/dev/null
+  - name: 'The alarm needs 5 errors in 2 out of 3 periods of 60 seconds'
+    run: |
+      aws cloudwatch describe-alarms --alarm-names dop-checkout-errors | jq -e 'any(.MetricAlarms[];
+        .Namespace == "Dop/Checkout" and .MetricName == "CheckoutErrors" and .Statistic == "Sum" and .Period == 60
+        and .EvaluationPeriods == 3 and .DatapointsToAlarm == 2
+        and ((.ComparisonOperator == "GreaterThanOrEqualToThreshold" and .Threshold == 5)
+          or (.ComparisonOperator == "GreaterThanThreshold" and .Threshold == 4)))' >/dev/null
+  - name: 'The alarm ignores missing data and notifies the on-call topic'
+    run: |
+      aws cloudwatch describe-alarms --alarm-names dop-checkout-errors | jq -e 'any(.MetricAlarms[];
+        .TreatMissingData == "notBreaching" and (.AlarmActions | index("arn:aws:sns:us-east-1:000000000000:dop-checkout-oncall") != null))' >/dev/null
+solution: |
+  aws logs put-metric-filter --log-group-name /dop/checkout --filter-name checkout-errors \
+    --filter-pattern '{ $.level = "ERROR" }' \
+    --metric-transformations metricName=CheckoutErrors,metricNamespace=Dop/Checkout,metricValue=1,defaultValue=0
+  aws cloudwatch put-metric-alarm --alarm-name dop-checkout-errors \
+    --namespace Dop/Checkout --metric-name CheckoutErrors --statistic Sum --period 60 \
+    --evaluation-periods 3 --datapoints-to-alarm 2 \
+    --threshold 5 --comparison-operator GreaterThanOrEqualToThreshold \
+    --treat-missing-data notBreaching \
+    --alarm-actions arn:aws:sns:us-east-1:000000000000:dop-checkout-oncall
+docs:
+  - https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html
+  - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Alarms.html

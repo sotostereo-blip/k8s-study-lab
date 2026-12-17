@@ -1,0 +1,62 @@
+id: dop-sdlc-003
+title: Protect the registry password of a build project
+domain: sdlc
+difficulty: 3
+minutes: 12
+environment: aws-devops
+setup: |
+  aws ssm put-parameter --name /dop-build/plain/registry-password --type String --value 'example-registry-pass' --overwrite >/dev/null
+  aws iam create-role --role-name dop-build-role --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null
+  aws iam put-role-policy --role-name dop-build-role --policy-name read-params --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ssm:*","Resource":"*"}]}'
+task: |
+  A build project reads the registry password from the SSM parameter `/dop-build/plain/registry-password`.
+  It is a plain `String`, so anyone who can read parameters can see it. The build role can also do
+  everything in Systems Manager.
+
+  - Store the **same value** as an encrypted `SecureString` parameter called `/dop-build/secure/registry-password`.
+  - Delete the plain text parameter.
+  - Change the inline policy `read-params` of the role `dop-build-role`. It must allow only
+    `ssm:GetParameter` and `ssm:GetParameters`, and only on the new parameter
+    (Region `us-east-1`, account `000000000000`).
+checks:
+  - name: 'The SecureString parameter has the registry password'
+    run: |
+      aws ssm get-parameter --name /dop-build/secure/registry-password --with-decryption |
+        jq -e '.Parameter.Type == "SecureString" and .Parameter.Value == "example-registry-pass"' >/dev/null
+  - name: 'The plain text parameter is gone'
+    run: |
+      out=$(aws ssm get-parameter --name /dop-build/plain/registry-password 2>&1)
+      echo "$out" | grep -q ParameterNotFound
+  - name: 'The build role can read only the new parameter'
+    run: |
+      aws iam get-role-policy --role-name dop-build-role --policy-name read-params | jq -e '
+        [.PolicyDocument.Statement] | flatten | map(select(.Effect == "Allow"))
+        | length > 0
+          and ([.[].Action] | flatten | sort | unique) == ["ssm:GetParameter","ssm:GetParameters"]
+          and ([.[].Resource] | flatten | unique) == ["arn:aws:ssm:us-east-1:000000000000:parameter/dop-build/secure/registry-password"]' >/dev/null
+  - name: 'CodeBuild can still use the role, and it has no other policies'
+    run: |
+      aws iam get-role --role-name dop-build-role | grep -q codebuild.amazonaws.com &&
+        [ "$(aws iam list-attached-role-policies --role-name dop-build-role | jq '.AttachedPolicies | length')" = 0 ] &&
+        [ "$(aws iam list-role-policies --role-name dop-build-role | jq -r '.PolicyNames | join(",")')" = read-params ]
+    guard: true
+solution: |
+  v=$(aws ssm get-parameter --name /dop-build/plain/registry-password --query Parameter.Value --output text)
+  aws ssm put-parameter --name /dop-build/secure/registry-password --type SecureString --value "$v"
+  aws ssm delete-parameter --name /dop-build/plain/registry-password
+  cat > /tmp/read-params.json <<'JSON'
+  {
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:GetParameters"],
+      "Resource": "arn:aws:ssm:us-east-1:000000000000:parameter/dop-build/secure/registry-password"
+    }]
+  }
+  JSON
+  aws iam put-role-policy --role-name dop-build-role --policy-name read-params --policy-document file:///tmp/read-params.json
+  # In buildspec.yml use env -> parameter-store, so the value is not in the project settings.
+  # With a customer managed KMS key, the role also needs kms:Decrypt on that key.
+docs:
+  - https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html
+  - https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-setting-up.html
